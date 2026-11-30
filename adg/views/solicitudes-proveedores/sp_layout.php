@@ -78,7 +78,7 @@ if (!function_exists('sp_render_vista')) {
         return $script !== '' && strcasecmp(sp_normalizar_ruta(dirname($script)), sp_normalizar_ruta(realpath(dirname(__FILE__)))) === 0;
     }
 
-    function sp_render_vista($titulo, array $rolesPermitidos, array $scripts, $usaExcel)
+    function sp_render_vista($titulo, array $rolesPermitidos, array $scripts, $usaExcel, $controlador = null)
     {
         $logueado  = !empty($_SESSION['ses_Id']) && !empty($_SESSION['ses_RolesId']);
         $permitido = $logueado && in_array((int) $_SESSION['ses_RolesId'], $rolesPermitidos, true);
@@ -105,7 +105,7 @@ if (!function_exists('sp_render_vista')) {
         }
 
         $spConfig = array(
-            'controlador'    => $base . 'controllers/solicitudes-proveedores/SolicitudesProveedoresController.php',
+            'controlador'    => $base . ($controlador ? $controlador : 'controllers/solicitudes-proveedores/SolicitudesProveedoresController.php'),
             'servicioSubida' => $base . 'models/ServiceUploadFile.php',
             'vistas'         => $base . 'views/solicitudes-proveedores/',
         );
