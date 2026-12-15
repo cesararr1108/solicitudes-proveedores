@@ -4,8 +4,11 @@ namespace SolicitudesProveedores\Dominio\Puerto;
 /** Comentarios, adjuntos e historial de una solicitud. */
 interface SeguimientoRepositorio
 {
-    /** @return int id */
-    public function agregarComentario($solicitudId, $usuarioId, $texto, $interno);
+    /**
+     * @param string $tipo CHAT (conversacion), DEVOLUCION (mercadeo devuelve al proveedor) o RESPUESTA (cierre)
+     * @return int id
+     */
+    public function agregarComentario($solicitudId, $usuarioId, $texto, $interno, $tipo = 'CHAT');
 
     public function listarComentarios($solicitudId, $incluirInternos);
 

@@ -11,6 +11,7 @@ Compatible con **PHP 5.4** y `mssql_*` (SQL Server 2008+). Sin Composer ni depen
 1. Ejecute `adg/sql/solicitudes_proveedores.sql` en la base de datos del ADG.
    - Si ya lo había ejecutado antes de la tabla de lecturas, ejecute solo `adg/sql/solicitudes_proveedores_v2_lecturas.sql`.
    - Si ya lo había ejecutado antes del evento comercial, ejecute `adg/sql/solicitudes_proveedores_v3_eventos.sql`. Agrega `EVENTO_ID`: al crear cualquier solicitud el proveedor indica si está asociada a un evento comercial activo (`T_EVENTOS_CONVOCATORIA.ESTADO = 'A'`) de la organización del proveedor.
+   - Si ya lo había ejecutado antes de los ajustes de mercadeo (fechas inicial/final, devolución, respuesta, tiempo de ejecución), ejecute solo `adg/sql/solicitudes_proveedores_v4_ajustes.sql` (después de v1, v2 y v3). Agrega las columnas y el estado `DEVUELTO`, y llena la fecha de inicio de ejecución y la respuesta de las solicitudes ya existentes.
    - Crea las 7 tablas `T_MER_*`.
    - Crea los tipos *Descuentos*, *Bonificados* y *Otras solicitudes* con el primer proceso que contenga "MERCADEO" en `T_CAL_PROCESOS`. Si su proceso tiene otro nombre, ajuste el `SELECT` del bloque 8.
 2. Revise `adg/models/SolicitudesProveedores/config.php`:
@@ -104,7 +105,9 @@ JS: SP.api('cambiar_estado', {...})  →  enviarPeticion()  →  controllers/sol
 | `asignar` | Gerente asigna a cualquiera; auxiliar solo a sí mismo | gestores |
 | `cambiar_estado` | Pendiente → En curso → Finalizado | asignado o gerente |
 | `comentar` | Comentario + adjuntos (nota interna opcional) | gestores y proveedor |
+| `reenviar` | El proveedor responde a una devolución y la reenvía (DEVUELTO → PENDIENTE) | proveedor |
 | `dashboard` | Indicadores por rango de fechas y filtros | gestores |
+| `reporte` | Reporte de respuestas de mercadeo (paginado, con resumen y exportable) | gestores |
 
 ---
 
@@ -129,6 +132,21 @@ JS: SP.api('cambiar_estado', {...})  →  enviarPeticion()  →  controllers/sol
   - Mercadeo ve igual lo que hizo el proveedor: solicitudes nuevas y mensajes.
   - Las listas se actualizan solas cada 60 segundos y avisan cuando llega algo nuevo.
 - Si el gerente asigna la solicitud a otra persona, el detalle se cierra. El detalle se abre a pantalla completa.
+
+### Ajustes de mercadeo (diciembre 2026)
+
+- **Independencia entre organizaciones (1000 y 2000)**: cada organización ve solo lo que le llega. Aplica a proveedores (aunque el mismo laboratorio exista en las dos), gerentes y auxiliares, en listas, detalle, dashboard, reporte, catálogos y asignación (solo se asigna a personal de la organización de la solicitud). Un usuario sin organización no ve nada y un proveedor sin organización no puede crear. El administrador ve las dos y puede filtrar por organización (`administrador_ve_todas_las_organizaciones` en `config.php`).
+- **Evento comercial**: el proveedor solo ve el evento activo hoy (estado `A` y hoy entre `FECHA_INICIO` y `FECHA_FIN`); no se muestran pasados ni futuros, y el servidor lo vuelve a validar al crear.
+- **Fecha inicial y final** obligatorias en toda solicitud (vigencia del descuento, bonificado o solicitud). La inicial no puede ser anterior a hoy; la final no puede ser anterior a la inicial.
+- **Límites de texto** (`config.php → limites`): solicitud y mensajes del proveedor 1500; respuestas de mercadeo (comentarios, devolución, cierre) 500. Con contador en pantalla.
+- **Devolver al proveedor**: estado `DEVUELTO`. Mercadeo debe escribir el motivo (se ve en **rojo** para el proveedor). El proveedor la corrige/responde y la **reenvía** (vuelve a `PENDIENTE` con el mismo responsable). Mientras está devuelta, mercadeo no puede cambiarle el estado.
+- **Colores del chat**: mensajes de conversación en azul, devolución en rojo, respuesta de cierre en verde; sin bordes y con colores suaves (también los avisos emergentes).
+- **Respuesta de mercadeo**: al finalizar, la respuesta (máx. 500) queda en la solicitud y se muestra en el bloque "Respuesta de mercadeo" del detalle.
+- **Tiempo de ejecución**: empieza a contar en la **primera asignación** (`FECHA_INICIO_EJECUCION`; reasignar no lo reinicia). Cuando la solicitud se devuelve, el tiempo se **pausa** hasta que el proveedor la reenvía (`FECHA_DEVOLUCION`, `MINUTOS_PAUSA`). Tiempo de ejecución = asignación → finalización − tiempo devuelta.
+- **Tiempo restante**: días que faltan para la fecha inicial de la solicitud (cuándo necesita el proveedor que empiece la tarea): "Faltan N días", "Inicia hoy", "Vencida hace N días". Se ve en las listas y en el detalle mientras la solicitud está pendiente o devuelta.
+- **Vista del proveedor**: la primera pestaña pasa de "Pendientes" a **"Mis solicitudes"** (sigue mostrando las pendientes) y se agrega la pestaña "Devueltas".
+- **Dashboard**: recibidas, pendientes, en curso, **devueltas**, finalizadas y **tiempo promedio de respuesta** (tiempo de ejecución), por organización y por responsable.
+- **Reporte** (pestaña "Reporte" de mercadeo): una fila por solicitud con fecha de la solicitud, fecha inicial y final, fecha de asignación y de respuesta, proveedor, quién atendió, tiempo de ejecución, tipo, descripción de la solicitud y de la respuesta. Filtros: persona que responde, proveedor, estado (todas), tipo, organización (admin), fecha de la solicitud y fecha inicial. Resumen con tiempo promedio por organización y por persona; exporta a Excel todo el resultado filtrado.
 
 ---
 
@@ -178,4 +196,4 @@ El formulario del proveedor, la plantilla descargable y la prevalidación salen 
 php adg/tests/SolicitudesProveedores/DominioTest.php
 ```
 
-Cubren escapado SQL, máquina de estados, permisos por rol, plantillas Excel, validador y adjuntos. No requieren base de datos.
+Cubren escapado SQL, máquina de estados, permisos por rol e independencia entre organizaciones, devolución/reenvío/cierre y creación con fechas (casos de uso con repositorios en memoria), plantillas Excel, validador y adjuntos. No requieren base de datos.

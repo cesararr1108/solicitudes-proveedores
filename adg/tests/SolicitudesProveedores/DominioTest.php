@@ -39,7 +39,10 @@ $latin = new ConexionMssql(null, 'ISO-8859-1');
 ok($latin->escapar('Año') === "'" . mb_convert_encoding('Año', 'Windows-1252', 'UTF-8') . "'", 'convierte UTF-8 -> charset BD');
 
 echo "== Maquina de estados\n";
-ok(D\EstadoSolicitud::siguientes('PENDIENTE') === array('EN_CURSO'), 'PENDIENTE -> EN_CURSO');
+ok(D\EstadoSolicitud::siguientes('PENDIENTE') === array('EN_CURSO', 'DEVUELTO'), 'PENDIENTE -> EN_CURSO o DEVUELTO');
+ok(D\EstadoSolicitud::siguientes('EN_CURSO') === array('FINALIZADO', 'DEVUELTO'), 'EN_CURSO -> FINALIZADO o DEVUELTO');
+ok(D\EstadoSolicitud::siguientes('DEVUELTO') === array('PENDIENTE'), 'DEVUELTO solo vuelve a PENDIENTE (reenvio)');
+ok(in_array('DEVUELTO', D\EstadoSolicitud::abiertos(), true), 'DEVUELTO sigue abierta');
 ok(lanza(function () { D\EstadoSolicitud::asegurarTransicion('PENDIENTE', 'FINALIZADO'); }, 'SolicitudesProveedores\Dominio\Excepcion\ValidacionException'), 'no salta de PENDIENTE a FINALIZADO');
 ok(lanza(function () { D\EstadoSolicitud::asegurarTransicion('FINALIZADO', 'EN_CURSO'); }, 'SolicitudesProveedores\Dominio\Excepcion\ValidacionException'), 'no reabre');
 
@@ -61,9 +64,41 @@ ok(!$pol->puedeCambiarEstado($aux, $s) && $pol->puedeCambiarEstado($aux2, $s), '
 ok($pol->puedeCambiarEstado($ger, $s), 'gerente cambia estado de cualquiera');
 ok($pol->puedeComentar($prov, $s) && !$pol->puedeComentar($prov2, $s), 'comentarios del proveedor');
 $p = $pol->permisos($aux2, $s);
-ok($p['cambiar_estado'] && $p['estados_destino'] === array('EN_CURSO') && !$p['asignar_a_otros'] && !$p['tomar'], 'permisos UI auxiliar asignado');
-ok(D\Alcance::para($prov, $config) === array('codigo_sap_proveedor' => 777), 'alcance proveedor');
+ok($p['cambiar_estado'] && $p['estados_destino'] === array('EN_CURSO', 'DEVUELTO') && !$p['asignar_a_otros'] && !$p['tomar'], 'permisos UI auxiliar asignado');
+ok(D\Alcance::para($prov, $config) === array('codigo_sap_proveedor' => 777, 'organizacion' => '2000'), 'alcance proveedor (laboratorio + organizacion)');
 ok(D\Alcance::para($ger, $config) === array('organizacion' => '2000'), 'alcance gestor');
+
+echo "== Independencia entre organizaciones\n";
+$provO = new D\Actor(array('id' => 60, 'rol_id' => 9, 'codigo_sap' => 777, 'organizacion' => '1000'), $roles);   // mismo laboratorio, otra organizacion
+$provSin = new D\Actor(array('id' => 61, 'rol_id' => 9, 'codigo_sap' => 777, 'organizacion' => ''), $roles);
+$gerSin  = new D\Actor(array('id' => 14, 'rol_id' => 118, 'organizacion' => ''), $roles);
+$ger1    = new D\Actor(array('id' => 15, 'rol_id' => 118, 'organizacion' => '1000'), $roles);
+ok(!$pol->puedeVer($provO, $s), 'proveedor de la otra organizacion NO ve la solicitud aunque tenga el mismo CODIGO_SAP');
+ok(!$pol->puedeVer($provSin, $s), 'proveedor sin organizacion no ve nada');
+ok(!$pol->puedeCrearSolicitud($provSin) && $pol->puedeCrearSolicitud($prov), 'proveedor sin organizacion no puede crear');
+ok($pol->puedeVer($ger, $s) && !$pol->puedeVer($ger1, $s), 'gerente 2000 ve la 2000; gerente 1000 no');
+ok(!$pol->puedeVer($gerSin, $s), 'gestor sin organizacion no ve nada (antes veia todo)');
+ok(D\Alcance::para($gerSin, $config) === array('organizacion' => '-'), 'alcance de gestor sin organizacion: ninguna');
+ok(D\Alcance::para($ger1, $config) === array('organizacion' => '1000'), 'alcance gerente 1000');
+ok(D\Alcance::para($adm, $config) === array(), 'administrador ve las dos organizaciones');
+$cfgAdm = $config; $cfgAdm['administrador_ve_todas_las_organizaciones'] = false;
+$admO = new D\Actor(array('id' => 2, 'rol_id' => 1, 'organizacion' => '1000'), $roles);
+ok(D\Alcance::para($admO, $cfgAdm) === array('organizacion' => '1000') && !(new D\PoliticaAcceso($cfgAdm))->puedeVer($admO, $s), 'administrador limitado por config');
+
+echo "== Devolucion y reenvio\n";
+$d = D\Solicitud::desdeFila(array_merge($fila, array('ID' => 2, 'ESTADO' => 'EN_CURSO', 'ASIGNADO_A' => 11)));
+$d->cambiarEstado('DEVUELTO');
+ok($d->estaDevuelta(), 'EN_CURSO -> DEVUELTO');
+ok(!$pol->puedeCambiarEstado($aux, $d) && !$pol->puedeCambiarEstado($ger, $d), 'mercadeo no cambia el estado mientras esta devuelta');
+$pd = $pol->permisos($prov, $d);
+ok($pd['reenviar'] && $pd['comentar'], 'proveedor puede reenviar y conversar');
+ok(!$pol->puedeReenviar($provO, $d) && !$pol->puedeReenviar($aux, $d), 'solo el proveedor dueno la reenvia');
+ok(!$pol->puedeReenviar($prov, $s), 'no se reenvia lo que no esta devuelto');
+$d->cambiarEstado('PENDIENTE');
+ok($d->estado() === 'PENDIENTE' && $d->asignadoA() === 11, 'reenvio: vuelve a PENDIENTE y conserva responsable');
+ok(lanza(function () use ($d) { $d->cambiarEstado('FINALIZADO'); }, 'SolicitudesProveedores\Dominio\Excepcion\ValidacionException'), 'no se finaliza directo desde PENDIENTE');
+$fin = D\Solicitud::desdeFila(array_merge($fila, array('ESTADO' => 'FINALIZADO')));
+ok(!$pol->puedeReenviar($prov, $fin), 'finalizada no se reenvia');
 
 echo "== Plantillas Excel\n";
 class CatalogoFalso implements D\Puerto\CatalogoRepositorio {
@@ -129,6 +164,123 @@ $v->campo('asunto', 'Asunto', array(new D\Validacion\Reglas\Requerido(), new D\V
 $e = $v->errores(array('asunto' => 'demasiado largo', 'n' => '7'));
 ok(isset($e['asunto']) && isset($e['n']), 'reglas encadenadas: ' . json_encode($e));
 ok($v->errores(array('asunto' => 'ok', 'n' => 2)) === array(), 'datos validos');
+
+echo "== Casos de uso: devolver, finalizar y reenviar\n";
+class SolRepoFalso implements D\Puerto\SolicitudRepositorio {
+    public $s; public $respuesta = null; public $log = array();
+    public function crear(D\Solicitud $s) { $this->s = $s; return 99; }
+    public function obtener($id) { return $this->s; }
+    public function obtenerVista($id) { return array(); }
+    public function actualizarAsignacion(D\Solicitud $s) { $this->log[] = 'asignacion:' . $s->asignadoA(); }
+    public function actualizarEstado(D\Solicitud $s) { $this->log[] = 'estado:' . $s->estado(); }
+    public function guardarRespuesta($id, $texto) { $this->respuesta = $texto; }
+    public function buscar(array $f, array $a, $u) { return array('filas' => array(), 'total' => 0); }
+    public function contarPorEstado(array $f, array $a, $u) { return array(); }
+}
+class SegRepoFalso implements D\Puerto\SeguimientoRepositorio {
+    public $comentarios = array(); public $eventos = array();
+    public function agregarComentario($sol, $usr, $texto, $interno, $tipo = 'CHAT') { $this->comentarios[] = array($tipo, $texto, $interno); return count($this->comentarios); }
+    public function listarComentarios($sol, $i) { return array(); }
+    public function agregarAdjunto($sol, $com, array $a, $usr, $plantilla) { return 1; }
+    public function listarAdjuntos($sol, $i) { return array(); }
+    public function registrarEvento($sol, $usr, $evento, array $d = array()) { $this->eventos[] = $evento; }
+    public function listarHistorial($sol, $i) { return array(); }
+    public function ultimaLectura($sol, $usr) { return null; }
+    public function marcarLectura($sol, $usr) {}
+}
+class DetalleFalso implements D\Puerto\DetalleRepositorio {
+    public function guardarDescuentos($id, array $f) {}
+    public function obtenerDescuentos($id) { return array(); }
+    public function guardarBonificados($id, array $f) {}
+    public function obtenerBonificados($id) { return array(); }
+}
+class TxFalsa implements D\Puerto\Transaccion { public function ejecutar($fn) { return $fn(); } }
+class NotiFalsa implements D\Puerto\Notificador { public function notificar($evento, array $datos) {} }
+
+use SolicitudesProveedores\Aplicacion\Solicitudes\CambiarEstadoSolicitud;
+use SolicitudesProveedores\Aplicacion\Solicitudes\ReenviarSolicitud;
+use SolicitudesProveedores\Aplicacion\Solicitudes\ComentarSolicitud;
+$VEx = 'SolicitudesProveedores\Dominio\Excepcion\ValidacionException';
+$mk = function ($estado, $asignado) use ($fila) {
+    $r = new SolRepoFalso(); $r->s = D\Solicitud::desdeFila(array_merge($fila, array('ESTADO' => $estado, 'ASIGNADO_A' => $asignado))); return $r;
+};
+$lim = $config['limites'];
+
+// Devolver sin asignar: queda asignada a quien devuelve (empieza a contar su tiempo) y el motivo queda como DEVOLUCION
+$r = $mk('PENDIENTE', null); $seg = new SegRepoFalso();
+$uc = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']);
+$uc->ejecutar($aux, array('id' => 1, 'estado' => 'DEVUELTO', 'comentario' => 'Falta el codigo del material'));
+ok($r->s->estado() === 'DEVUELTO' && $r->s->asignadoA() === 11, 'devolver: estado DEVUELTO y queda asignada al que devuelve');
+ok($r->log === array('asignacion:11', 'estado:DEVUELTO'), 'devolver: asigna (inicia el tiempo) y luego devuelve: ' . implode(',', $r->log));
+ok($seg->comentarios[0][0] === 'DEVOLUCION' && $seg->comentarios[0][2] === false, 'el motivo se guarda como DEVOLUCION visible al proveedor');
+ok(lanza(function () use ($mk, $seg, $pol, $aux, $lim) { $r = $mk('PENDIENTE', 11); $u = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']); $u->ejecutar($aux, array('id' => 1, 'estado' => 'DEVUELTO', 'comentario' => '')); }, $VEx), 'devolver exige motivo');
+ok(lanza(function () use ($mk, $seg, $pol, $aux, $lim) { $r = $mk('EN_CURSO', 11); $u = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']); $u->ejecutar($aux, array('id' => 1, 'estado' => 'DEVUELTO', 'comentario' => str_repeat('x', 501))); }, $VEx), 'respuesta de mercadeo: maximo 500');
+$r = $mk('EN_CURSO', 11); $u = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']);
+$u->ejecutar($aux, array('id' => 1, 'estado' => 'DEVUELTO', 'comentario' => str_repeat('x', 500)));
+ok($r->s->estado() === 'DEVUELTO', 'exactamente 500 caracteres es valido');
+ok(lanza(function () use ($u, $aux) { $u->ejecutar($aux, array('id' => 1, 'estado' => 'FINALIZADO', 'comentario' => 'cerrada')); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'mercadeo no finaliza una solicitud devuelta');
+
+// Finalizar: guarda la respuesta para el detalle
+$r = $mk('EN_CURSO', 11); $seg = new SegRepoFalso();
+$u = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']);
+$u->ejecutar($aux, array('id' => 1, 'estado' => 'FINALIZADO', 'comentario' => 'Descuentos aplicados en SAP'));
+ok($r->respuesta === 'Descuentos aplicados en SAP' && $seg->comentarios[0][0] === 'RESPUESTA', 'finalizar: la respuesta queda en la solicitud (detalle) y como RESPUESTA en la conversacion');
+
+// Reenviar
+$r = $mk('DEVUELTO', 11); $seg = new SegRepoFalso();
+$re = new ReenviarSolicitud($r, $seg, new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
+$re->ejecutar($prov, array('id' => 1, 'comentario' => 'Ya corregi el Excel'));
+ok($r->s->estado() === 'PENDIENTE' && $r->s->asignadoA() === 11 && $r->log === array('estado:PENDIENTE'), 'reenviar: vuelve a PENDIENTE y conserva responsable');
+ok($seg->eventos === array('REENVIADA') && $seg->comentarios[0][0] === 'CHAT', 'reenviar: queda en el historial y el mensaje es chat');
+ok(lanza(function () use ($re, $prov) { $re->ejecutar($prov, array('id' => 1, 'comentario' => 'otra vez')); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'no se reenvia dos veces');
+$r = $mk('DEVUELTO', 11);
+$re = new ReenviarSolicitud($r, $seg, new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
+ok(lanza(function () use ($re, $prov) { $re->ejecutar($prov, array('id' => 1, 'comentario' => str_repeat('x', 1501))); }, $VEx), 'mensaje del proveedor: maximo 1500');
+ok(lanza(function () use ($re, $provO) { $re->ejecutar($provO, array('id' => 1, 'comentario' => 'hola mundo')); }, 'SolicitudesProveedores\Dominio\Excepcion\NoEncontradoException'), 'proveedor de otra organizacion no la ve');
+
+// Comentarios: limite segun quien escribe
+$r = $mk('EN_CURSO', 11); $seg = new SegRepoFalso();
+$co = new ComentarSolicitud($r, $seg, new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
+ok(lanza(function () use ($co, $aux) { $co->ejecutar($aux, array('id' => 1, 'comentario' => str_repeat('x', 501))); }, $VEx), 'mercadeo: comentario maximo 500');
+$co->ejecutar($prov, array('id' => 1, 'comentario' => str_repeat('x', 1500)));
+ok(count($seg->comentarios) === 1, 'proveedor: comentario hasta 1500');
+
+echo "== Casos de uso: crear con fechas\n";
+class TiposFalso implements D\Puerto\TipoSolicitudRepositorio {
+    public function listar(array $f = array()) { return array(); }
+    public function obtener($id) { return array('ID' => 1, 'ACTIVO' => 1, 'ORGANIZACION' => '', 'PLANTILLA' => 'LIBRE', 'REQUIERE_ADJUNTO' => 0, 'EXTENSIONES' => '', 'NOMBRE' => 'Otras'); }
+    public function guardar(array $d, $u) { return 1; }
+    public function cambiarActivo($id, $activo, $u) {}
+    public function existeNombreEnProceso($nombre, $procesoId, $excluirId = 0) { return false; }
+}
+$tipos = new TiposFalso();
+$plant = D\Plantilla\RegistroPlantillas::predeterminado();
+$mkCrear = function (SolRepoFalso $r) use ($tipos, $plant, $pol, $config, $cat) {
+    return new SolicitudesProveedores\Aplicacion\Solicitudes\CrearSolicitud(
+        $r, $tipos, new DetalleFalso(), new SegRepoFalso(), $plant,
+        new SolicitudesProveedores\Aplicacion\Solicitudes\AnalizarDetalle($tipos, $cat, $plant, $pol, $config),
+        new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $cat, $config);
+};
+$hoy = date('Y-m-d'); $manana = date('Y-m-d', strtotime('+1 day')); $ayer = date('Y-m-d', strtotime('-1 day'));
+$base = array('tipo_id' => 1, 'asunto' => 'Descuento diciembre', 'observacion' => 'Necesitamos aplicar el descuento', 'asociado_evento' => '0');
+$cr = $mkCrear(new SolRepoFalso());
+ok(lanza(function () use ($cr, $prov, $base) { $cr->ejecutar($prov, $base); }, $VEx), 'las fechas inicial y final son obligatorias');
+ok(lanza(function () use ($cr, $prov, $base, $manana, $hoy) { $cr->ejecutar($prov, array_merge($base, array('fecha_inicio' => $manana, 'fecha_fin' => $hoy))); }, $VEx), 'la fecha final no puede ser anterior a la inicial');
+ok(lanza(function () use ($cr, $prov, $base, $ayer, $hoy) { $cr->ejecutar($prov, array_merge($base, array('fecha_inicio' => $ayer, 'fecha_fin' => $hoy))); }, $VEx), 'la fecha inicial no puede ser pasada');
+ok(lanza(function () use ($cr, $prov, $base, $hoy) { $cr->ejecutar($prov, array_merge($base, array('fecha_inicio' => $hoy, 'fecha_fin' => $hoy, 'observacion' => str_repeat('x', 1501)))); }, $VEx), 'la solicitud admite maximo 1500 caracteres');
+$repoCrear = new SolRepoFalso(); $cr = $mkCrear($repoCrear);
+$res = $cr->ejecutar($prov, array_merge($base, array('fecha_inicio' => $manana, 'fecha_fin' => $manana, 'observacion' => str_repeat('x', 1500))));
+ok($res['id'] === 99 && $repoCrear->s->fechaInicio() === $manana && $repoCrear->s->fechaFin() === $manana, 'crea con fecha inicial y final');
+ok(lanza(function () use ($cr, $provSin, $base, $hoy) { $cr->ejecutar($provSin, array_merge($base, array('fecha_inicio' => $hoy, 'fecha_fin' => $hoy))); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'proveedor sin organizacion no puede crear');
+
+echo "== Filtros SQL (reporte)\n";
+$params = array();
+$w = \SolicitudesProveedores\Infraestructura\Persistencia\SqlComun::condiciones(
+    array('inicio_desde' => '2026-12-01', 'inicio_hasta' => '2026-12-31', 'organizacion' => '1000', 'asignado_a' => 11, 'estado' => 'DEVUELTO'),
+    array('organizacion' => '2000'), 0, $params, $db);
+ok(strpos($w, 'S.FECHA_INICIO >= :f_ini_d') !== false && strpos($w, 'S.FECHA_INICIO < DATEADD(DAY, 1, :f_ini_h)') !== false, 'filtra por fecha inicial de la solicitud');
+ok($params['f_ini_d'] === '20261201' && $params['f_ini_h'] === '20261231', 'fechas en formato YYYYMMDD');
+ok(strpos($w, 'S.ORGANIZACION_VENTA = :alc_org') !== false && $params['alc_org'] === '2000', 'el alcance de organizacion siempre se aplica');
 
 echo "== Adjuntos\n";
 $ra = new D\ReglasAdjunto($config['adjuntos']);

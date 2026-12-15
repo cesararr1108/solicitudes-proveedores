@@ -20,8 +20,10 @@ class Solicitud
     private $asignadoA;
     private $procesoId;
     private $eventoId;
+    private $fechaInicio;
+    private $fechaFin;
 
-    public static function nueva(Actor $actor, $tipoId, $asunto, $observacion, $eventoId = null)
+    public static function nueva(Actor $actor, $tipoId, $asunto, $observacion, $eventoId = null, $fechaInicio = null, $fechaFin = null)
     {
         $s = new self();
         $s->tipoId             = (int) $tipoId;
@@ -33,6 +35,8 @@ class Solicitud
         $s->organizacion       = $actor->organizacion();
         $s->oficina            = $actor->oficina();
         $s->eventoId           = $eventoId ? (int) $eventoId : null;
+        $s->fechaInicio        = $fechaInicio;
+        $s->fechaFin           = $fechaFin;
         return $s;
     }
 
@@ -73,6 +77,7 @@ class Solicitud
     }
 
     public function estaFinalizada() { return $this->estado === EstadoSolicitud::FINALIZADO; }
+    public function estaDevuelta()   { return $this->estado === EstadoSolicitud::DEVUELTO; }
     public function estaAsignada()   { return $this->asignadoA !== null && $this->asignadoA > 0; }
 
     public function id()                 { return $this->id; }
@@ -87,4 +92,6 @@ class Solicitud
     public function asignadoA()          { return $this->asignadoA; }
     public function procesoId()          { return $this->procesoId; }
     public function eventoId()           { return $this->eventoId; }
+    public function fechaInicio()        { return $this->fechaInicio; }
+    public function fechaFin()           { return $this->fechaFin; }
 }

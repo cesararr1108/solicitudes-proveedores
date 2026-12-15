@@ -17,11 +17,16 @@
   };
 
   const REFRESCO_MS = 30000;
+  const ESTADOS_TAB = ['PENDIENTE', 'EN_CURSO', 'DEVUELTO', 'FINALIZADO'];
+  // La primera pestana (solicitudes pendientes de mercadeo) se llama "Mis solicitudes"
+  const ETIQUETA_TAB = { PENDIENTE: 'Mis solicitudes', EN_CURSO: 'En curso', DEVUELTO: 'Devueltas', FINALIZADO: 'Finalizadas' };
+  const VACIO_TAB = { PENDIENTE: 'No tiene solicitudes pendientes', EN_CURSO: 'No tiene solicitudes en curso', DEVUELTO: 'No tiene solicitudes devueltas', FINALIZADO: 'No tiene solicitudes finalizadas' };
 
   $(function () {
     st.$root = $('#sp-root');
     SP.api('catalogos').then(function (cat) {
       st.cat = cat;
+      SP.limites = $.extend({}, SP.limites, cat.limites);
       pintarShell();
       listar();
       abrirDesdeUrl();
@@ -49,9 +54,9 @@
         (a.proveedor ? '<span>' + SP.esc(a.proveedor) + '</span>' : '') + '</p>' +
       '</div><button type="button" class="sp-btn sp-btn--primary" data-nueva>' + SP.icono('plus') + 'Nueva solicitud</button></header>' +
       '<nav class="sp-nav" role="tablist">' +
-        ['PENDIENTE', 'EN_CURSO', 'FINALIZADO'].map(function (e) {
+        ESTADOS_TAB.map(function (e) {
           return '<button type="button" class="sp-nav__item" role="tab" data-estado="' + e + '" aria-selected="' + (st.filtros.estado === e) + '">' +
-            { PENDIENTE: 'Pendientes', EN_CURSO: 'En curso', FINALIZADO: 'Finalizadas' }[e] + ' <span class="sp-count" data-conteo="' + e + '">0</span>' +
+            ETIQUETA_TAB[e] + ' <span class="sp-count" data-conteo="' + e + '">0</span>' +
             '<span class="sp-dot-nuevo" data-nov="' + e + '" title="Con respuestas nuevas de mercadeo" hidden></span></button>';
         }).join('') +
       '</nav>' +
@@ -63,7 +68,7 @@
         '</select>' +
       '</div>' +
       '<div class="sp-card"><div class="sp-table-wrap"><table class="sp-table"><thead><tr>' +
-        '<th style="width:70px">#</th><th>Solicitud</th><th>Estado</th><th class="sp-hide-sm">Responsable</th><th class="sp-hide-sm">Creada</th><th class="sp-hide-sm">Ultima actividad</th>' +
+        '<th style="width:70px">#</th><th>Solicitud</th><th>Estado</th><th class="sp-hide-sm">Tiempo restante</th><th class="sp-hide-sm">Responsable</th><th class="sp-hide-sm">Creada</th><th class="sp-hide-sm">Ultima actividad</th>' +
       '</tr></thead><tbody data-filas></tbody></table></div><div data-pager></div></div>'
     );
 
@@ -97,16 +102,16 @@
   /** @param {boolean} silencioso true = sin esqueleto de carga (refresco automatico) */
   function listar(silencioso) {
     const $f = st.$root.find('[data-filas]');
-    if (!silencioso) { $f.html(SP.skeletonFilas(6, 4)); }
+    if (!silencioso) { $f.html(SP.skeletonFilas(7, 4)); }
     return SP.api('listar', $.extend({}, st.filtros, { orden: st.filtros.estado === 'FINALIZADO' ? 'recientes' : 'antiguas' })).then(function (r) {
       $.each(r.conteos, function (e, n) { st.$root.find('[data-conteo="' + e + '"]').text(n); });
       pintarNovedades(r.conteos);
       if (!r.filas.length) {
-        $f.html('<tr><td colspan="6">' + (st.filtros.novedades
+        $f.html('<tr><td colspan="7">' + (st.filtros.novedades
           ? SP.vacio('Esta al dia', 'No hay respuestas nuevas de mercadeo.', 'check')
           : st.filtros.texto || st.filtros.tipo_id
           ? SP.vacio('Sin resultados', 'Pruebe con otros filtros.', 'search')
-          : SP.vacio('No tiene solicitudes ' + SP.ESTADOS[st.filtros.estado].toLowerCase() + 's', st.filtros.estado === 'PENDIENTE' ? 'Cree una nueva solicitud con el boton "Nueva solicitud".' : '')) + '</td></tr>');
+          : SP.vacio(VACIO_TAB[st.filtros.estado] || 'No tiene solicitudes', st.filtros.estado === 'PENDIENTE' ? 'Cree una nueva solicitud con el boton "Nueva solicitud".' : '')) + '</td></tr>');
       } else {
         $f.html(r.filas.map(function (s) {
           const nuevo = +s.NOVEDADES > 0;
@@ -115,6 +120,7 @@
             '<td><div class="sp-cell-main">' + SP.esc(s.ASUNTO) + '</div><div class="sp-cell-sub">' + SP.esc(s.TIPO) + ' · ' + SP.esc(s.USUARIO) + '</div>' + SP.etiquetaEvento(s) +
             (nuevo ? SP.textoNovedad(s, true) : '') + '</td>' +
             '<td>' + SP.badge(s.ESTADO) + '</td>' +
+            '<td class="sp-hide-sm">' + SP.restante(s) + '</td>' +
             '<td class="sp-hide-sm">' + SP.persona(s.ASIGNADO, 'Por asignar') + '</td>' +
             '<td class="sp-hide-sm sp-nowrap" title="' + SP.esc(SP.fmt.fecha(s.FECHA_CREACION)) + '">' + SP.fmt.fecha(s.FECHA_CREACION, false) + '</td>' +
             '<td class="sp-hide-sm sp-nowrap sp-muted">' + SP.fmt.relativo(s.ULTIMA_ACTIVIDAD) + '</td></tr>';
@@ -122,14 +128,14 @@
       }
       st.$root.find('[data-pager]').html(r.total > r.por_pagina ? SP.paginador(r.total, r.pagina, r.por_pagina) : '');
     }, function (err) {
-      $f.html('<tr><td colspan="6">' + SP.vacio('No fue posible cargar las solicitudes', err.message, 'alert') + '</td></tr>');
+      $f.html('<tr><td colspan="7">' + SP.vacio('No fue posible cargar las solicitudes', err.message, 'alert') + '</td></tr>');
     });
   }
 
   /** Aviso superior, puntos en las pestanas y notificacion cuando llega una respuesta nueva. */
   function pintarNovedades(c) {
     const total = c.NOVEDADES || 0;
-    ['PENDIENTE', 'EN_CURSO', 'FINALIZADO'].forEach(function (e) {
+    ESTADOS_TAB.forEach(function (e) {
       st.$root.find('[data-nov="' + e + '"]').prop('hidden', !(c['NOVEDADES_' + e] > 0));
     });
     let html = '';
@@ -215,11 +221,20 @@
         '<div class="sp-field"><label for="sp-asunto" class="sp-req">Asunto</label>' +
           '<input id="sp-asunto" name="asunto" class="sp-input" maxlength="150" autocomplete="off" placeholder="Resumen corto de lo que solicita"></div>' +
         '<div class="sp-field"><label for="sp-obs" class="sp-req">Observacion</label>' +
-          '<textarea id="sp-obs" name="observacion" class="sp-textarea" rows="5" maxlength="8000" placeholder="Explique el caso con el mayor detalle posible: vigencia, condiciones, canales, etc."></textarea>' +
-          '<div class="sp-between"><span class="sp-field__help">Minimo 10 caracteres.</span><span class="sp-counter" data-contador>0 / 8000</span></div></div>' +
+          '<textarea id="sp-obs" name="observacion" class="sp-textarea" rows="5" maxlength="' + SP.limites.solicitud + '" placeholder="Explique el caso con el mayor detalle posible: condiciones, canales, etc."></textarea>' +
+          '<div class="sp-between"><span class="sp-field__help">Minimo 10 caracteres.</span><span class="sp-contador" data-contador>0 / ' + SP.limites.solicitud + '</span></div></div>' +
+        '<div class="sp-grid-fechas">' +
+          '<div class="sp-field"><label for="sp-fini" class="sp-req">Fecha inicial</label>' +
+            '<input id="sp-fini" type="date" name="fecha_inicio" class="sp-input" min="' + SP.fmt.hoy() + '">' +
+            '<div class="sp-field__help">Desde cuando necesita que mercadeo empiece la tarea y que aplique.</div></div>' +
+          '<div class="sp-field"><label for="sp-ffin" class="sp-req">Fecha final</label>' +
+            '<input id="sp-ffin" type="date" name="fecha_fin" class="sp-input" min="' + SP.fmt.hoy() + '">' +
+            '<div class="sp-field__help">Hasta cuando aplica el descuento, bonificado o solicitud.</div></div>' +
+        '</div>' +
         seccionEvento(cat) +
         (t.REQUIERE_EXCEL ? seccionExcel(plantilla, cat) : '') +
-        '<div class="sp-field" data-campo-adjuntos><span class="sp-label ' + (adjuntoObligatorio ? 'sp-req' : '') + '">' + (t.REQUIERE_EXCEL ? 'Soportes adicionales (opcional)' : 'Adjuntos') + '</span>' +
+        '<div class="sp-field" data-campo-adjuntos><span class="sp-label ' + (adjuntoObligatorio ? 'sp-req' : '') + '">' + (t.REQUIERE_EXCEL ? 'Soportes adicionales (opcional)' : 'Adjuntos') +
+          ' <span class="sp-muted">· puede adjuntar varios archivos (hasta ' + cat.adjuntos.max_por_envio + ')</span></span>' +
           '<input type="hidden" name="adjuntos">' +
           '<label class="sp-drop" data-drop-adjuntos tabindex="0">' + SP.icono('upload') +
             '<div class="sp-drop__title">Arrastre archivos, haga clic o pegue una imagen (Ctrl+V)</div>' +
@@ -247,8 +262,16 @@
       const si = this.value === '1';
       $b.find('[data-campo-evento]').prop('hidden', !si);
       if (!si) { $b.find('[name=evento_id]').val(''); }
+      // Solo hay un evento vigente: queda elegido
+      else if ((st.cat.eventos || []).length === 1) { $b.find('[name=evento_id]').val(st.cat.eventos[0].ID); }
     });
-    $b.on('input', '[name=observacion]', function () { $b.find('[data-contador]').text(this.value.length + ' / 8000'); });
+    SP.contador($b.find('[name=observacion]'), $b.find('[data-contador]'), SP.limites.solicitud);
+    // La fecha final no puede ser anterior a la inicial
+    $b.on('change', '[name=fecha_inicio]', function () {
+      const $fin = $b.find('[name=fecha_fin]');
+      $fin.attr('min', this.value || SP.fmt.hoy());
+      if ($fin.val() && this.value && $fin.val() < this.value) { $fin.val(this.value); }
+    });
 
     if (t.REQUIERE_EXCEL) { eventosExcel(f, $b, plantilla); }
 
@@ -266,7 +289,7 @@
           '<label class="sp-opcion"><input type="radio" name="asociado_evento" value="1"' + (eventos.length ? '' : ' disabled') + '><span>Si</span></label>' +
           '<label class="sp-opcion"><input type="radio" name="asociado_evento" value="0"><span>No</span></label>' +
         '</div>' +
-        (eventos.length ? '' : '<div class="sp-field__help">No hay eventos comerciales activos para su organizacion.</div>') +
+        (eventos.length ? '<div class="sp-field__help">Solo se muestra el evento comercial activo hoy.</div>' : '<div class="sp-field__help">No hay un evento comercial activo hoy para su organizacion.</div>') +
       '</div>' +
       '<div class="sp-field" data-campo-evento hidden><label for="sp-evento" class="sp-req">Evento comercial</label>' +
         '<select id="sp-evento" name="evento_id" class="sp-select"><option value="">Seleccione el evento</option>' +
@@ -377,12 +400,18 @@
     const datos = {
       asunto: $.trim($form.find('[name=asunto]').val()),
       observacion: $.trim($form.find('[name=observacion]').val()),
+      fecha_inicio: $form.find('[name=fecha_inicio]').val() || '',
+      fecha_fin: $form.find('[name=fecha_fin]').val() || '',
       asociado_evento: $form.find('[name=asociado_evento]:checked').val() || '',
       evento_id: $form.find('[name=evento_id]').val() || ''
     };
     const errores = {};
     if (datos.asunto.length < 5) { errores.asunto = 'Escriba un asunto de al menos 5 caracteres'; }
     if (datos.observacion.length < 10) { errores.observacion = 'Describa el caso con al menos 10 caracteres'; }
+    if (!datos.fecha_inicio) { errores.fecha_inicio = 'Indique la fecha inicial'; }
+    else if (datos.fecha_inicio < SP.fmt.hoy()) { errores.fecha_inicio = 'La fecha inicial no puede ser anterior a hoy'; }
+    if (!datos.fecha_fin) { errores.fecha_fin = 'Indique la fecha final'; }
+    else if (datos.fecha_inicio && datos.fecha_fin < datos.fecha_inicio) { errores.fecha_fin = 'La fecha final no puede ser anterior a la inicial'; }
     if (datos.asociado_evento === '') { errores.asociado_evento = 'Indique si la solicitud esta asociada a un evento comercial'; }
     if (datos.asociado_evento === '1' && !datos.evento_id) { errores.evento_id = 'Seleccione el evento comercial'; }
     if (f.tipo.REQUIERE_EXCEL && !f.excel) { errores.archivo_excel = 'Cargue el archivo Excel'; }
@@ -420,6 +449,8 @@
           tipo_id: f.tipo.ID,
           asunto: datos.asunto,
           observacion: datos.observacion,
+          fecha_inicio: datos.fecha_inicio,
+          fecha_fin: datos.fecha_fin,
           asociado_evento: datos.asociado_evento,
           evento_id: datos.asociado_evento === '1' ? datos.evento_id : '',
           filas: f.tipo.REQUIERE_EXCEL ? JSON.stringify(f.filasLeidas) : '',

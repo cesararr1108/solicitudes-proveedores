@@ -18,6 +18,9 @@ interface SolicitudRepositorio
 
     public function actualizarEstado(Solicitud $s);
 
+    /** Guarda la respuesta de cierre de mercadeo (se muestra en el detalle). */
+    public function guardarRespuesta($id, $texto);
+
     /**
      * @param array $filtros estado, asignacion(sin_asignar|mias|todas), proveedor, tipo_id, texto,
      *                       desde, hasta, pagina, por_pagina
