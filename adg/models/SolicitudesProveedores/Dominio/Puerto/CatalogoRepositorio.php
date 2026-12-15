@@ -11,6 +11,13 @@ interface CatalogoRepositorio
      */
     public function buscarMateriales(array $codigos, $codigoSapLaboratorio = null);
 
+    /**
+     * Oficinas de ventas (T_OFICINAS_VENTAS) de una organizacion.
+     * @param array $codigos codigos de oficina a buscar
+     * @return array codigo => descripcion (solo las que existen)
+     */
+    public function buscarOficinas($organizacion, array $codigos);
+
     public function listarProcesos();
 
     public function obtenerProceso($id);

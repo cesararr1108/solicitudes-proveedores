@@ -9,6 +9,7 @@
 
   /** Encabezados alternativos aceptados (normalizados: mayusculas, sin tildes ni simbolos). */
   const ALIAS = {
+    oficina_ventas: ['OFICINA', 'OFICINAVENTA', 'OFICINASVENTAS', 'OFICINADEVENTAS', 'OFIVENTAS'],
     codigo_material: ['CODIGO', 'MATERIAL', 'CODMATERIAL', 'CODIGOSAP'],
     descuento: ['DTO', 'DESC', 'PORCENTAJE', 'PORCENTAJEDESCUENTO', 'DESCUENTOPORCENTAJE'],
     codigo_regular: ['CODIGOREGULAR', 'MATERIALREGULAR', 'CODREGULAR', 'CODMATERIALREGULAR'],
@@ -139,6 +140,8 @@
       if (plantilla === 'DESCUENTOS') {
         return [
           { clave: 'fila', titulo: 'FILA', num: true },
+          { clave: 'oficina_ventas', titulo: 'OFICINA_VENTAS' },
+          { clave: 'oficina', titulo: 'DESCRIPCION_OFICINA' },
           { clave: 'codigo_material', titulo: 'CODIGO_MATERIAL' },
           { clave: 'descripcion', titulo: 'DESCRIPCION' },
           { clave: 'descuento', titulo: 'DESCUENTO %', num: true, dec: 2 }
@@ -147,6 +150,8 @@
       if (plantilla === 'BONIFICADOS') {
         return [
           { clave: 'fila', titulo: 'FILA', num: true },
+          { clave: 'oficina_ventas', titulo: 'OFICINA_VENTAS' },
+          { clave: 'oficina', titulo: 'DESCRIPCION_OFICINA' },
           { clave: 'codigo_regular', titulo: 'CODIGO_REGULAR' },
           { clave: 'descripcion_regular', titulo: 'DESCRIPCION_REGULAR' },
           { clave: 'cantidad_regular', titulo: 'CANT_REGULAR', num: true, dec: 0 },

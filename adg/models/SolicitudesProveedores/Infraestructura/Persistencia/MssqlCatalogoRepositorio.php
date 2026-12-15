@@ -55,6 +55,19 @@ class MssqlCatalogoRepositorio implements CatalogoRepositorio
         return $mapa;
     }
 
+    public function buscarOficinas($organizacion, array $codigos)
+    {
+        $mapa = array();
+        foreach ($this->db->consultar(
+            'SELECT RTRIM(OFICINA_VENTAS) AS CODIGO, DESCRIPCION FROM T_OFICINAS_VENTAS
+              WHERE ORGANIZACION_VENTAS = :org AND OFICINA_VENTAS IN (:codigos)',
+            array('org' => (string) $organizacion, 'codigos' => array_values($codigos))
+        ) as $o) {
+            $mapa[strtoupper($o['CODIGO'])] = $o['DESCRIPCION'];
+        }
+        return $mapa;
+    }
+
     public function listarProcesos()
     {
         return $this->db->consultar('SELECT ID, PROCESO, COD, ORGANIZACION FROM T_CAL_PROCESOS ORDER BY PROCESO');

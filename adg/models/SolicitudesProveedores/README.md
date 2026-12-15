@@ -12,6 +12,7 @@ Compatible con **PHP 5.4** y `mssql_*` (SQL Server 2008+). Sin Composer ni depen
    - Si ya lo había ejecutado antes de la tabla de lecturas, ejecute solo `adg/sql/solicitudes_proveedores_v2_lecturas.sql`.
    - Si ya lo había ejecutado antes del evento comercial, ejecute `adg/sql/solicitudes_proveedores_v3_eventos.sql`. Agrega `EVENTO_ID`: al crear cualquier solicitud el proveedor indica si está asociada a un evento comercial activo (`T_EVENTOS_CONVOCATORIA.ESTADO = 'A'`) de la organización del proveedor.
    - Si ya lo había ejecutado antes de los ajustes de mercadeo (fechas inicial/final, devolución, respuesta, tiempo de ejecución), ejecute solo `adg/sql/solicitudes_proveedores_v4_ajustes.sql` (después de v1, v2 y v3). Agrega las columnas y el estado `DEVUELTO`, y llena la fecha de inicio de ejecución y la respuesta de las solicitudes ya existentes.
+   - Si ya lo había ejecutado antes de la oficina de ventas en los formatos Excel, ejecute `adg/sql/solicitudes_proveedores_v5_oficina.sql` (después de v4).
    - Crea las 7 tablas `T_MER_*`.
    - Crea los tipos *Descuentos*, *Bonificados* y *Otras solicitudes* con el primer proceso que contenga "MERCADEO" en `T_CAL_PROCESOS`. Si su proceso tiene otro nombre, ajuste el `SELECT` del bloque 8.
 2. Revise `adg/models/SolicitudesProveedores/config.php`:
@@ -118,8 +119,9 @@ JS: SP.api('cambiar_estado', {...})  →  enviarPeticion()  →  controllers/sol
 - **Auxiliar (6)**: solo **se asigna a sí mismo** solicitudes sin asignar. Solo cambia el estado de las suyas. Si pasa a "En curso" una solicitud sin asignar, queda asignada a él.
 - Mercadeo ve las solicitudes de su `ORGANIZACION_VENTA`. Configurable: `gestor_filtra_por_organizacion`, y `gestor_filtra_por_proceso_rol` para filtrar por `T_ROLES.PROCESO_ID`.
 - **Finalizar exige un comentario de cierre** (lo ve el proveedor). No se puede reabrir.
-- **Descuentos**: `CODIGO_MATERIAL`, `DESCUENTO` (0 < d ≤ 100, acepta "10%", "10,5"). Códigos sin repetir. Avisa si el descuento es < 1 % (posible 0,1 en lugar de 10 %).
-- **Bonificados**: `CODIGO_MATERIAL_REGULAR`, `CANTIDAD_REGULAR`, `CODIGO_MATERIAL_BONIFICADO`, `CANTIDAD_BONIFICADA` (enteros > 0). Combinación sin repetir. Avisa si lo bonificado supera lo regular.
+- **Oficina de ventas**: los formatos de descuentos y bonificados llevan la columna `OFICINA_VENTAS` en cada fila (obligatoria). Debe existir en `T_OFICINAS_VENTAS` para la organización del proveedor; si Excel borró ceros a la izquierda se completa a 4 dígitos. El mismo material puede repetirse en oficinas distintas.
+- **Descuentos**: `OFICINA_VENTAS`, `CODIGO_MATERIAL`, `DESCUENTO` (0 < d ≤ 100, acepta "10%", "10,5"). Códigos sin repetir. Avisa si el descuento es < 1 % (posible 0,1 en lugar de 10 %).
+- **Bonificados**: `OFICINA_VENTAS`, `CODIGO_MATERIAL_REGULAR`, `CANTIDAD_REGULAR`, `CODIGO_MATERIAL_BONIFICADO`, `CANTIDAD_BONIFICADA` (enteros > 0). Combinación sin repetir. Avisa si lo bonificado supera lo regular.
 - Las descripciones **no se guardan**: siempre se leen de `T_MATERIALES`. Si Excel borró los ceros a la izquierda, el código también se busca con relleno a 18 dígitos.
 - Material anulado o inexistente → error de la fila. Opcional: `validar_material_del_laboratorio`.
 - Todo cambio queda en `T_MER_SOLICITUDES_PROV_HISTORIAL` (creación, asignación, estado, comentario).

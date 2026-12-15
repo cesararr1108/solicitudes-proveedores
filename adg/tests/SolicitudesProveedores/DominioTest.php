@@ -115,6 +115,7 @@ class CatalogoFalso implements D\Puerto\CatalogoRepositorio {
         }
         return $r;
     }
+    public function buscarOficinas($org, array $c) { $m = array('1001' => 'BOGOTA', '0101' => 'MEDELLIN'); $r = array(); foreach ($c as $x) { if (isset($m[$x]) && $org === '2000') $r[$x] = $m[$x]; } return $r; }
     public function listarProcesos() { return array(); }
     public function obtenerProceso($id) { return null; }
     public function listarProveedoresConSolicitudes(array $a) { return array(); }
@@ -128,13 +129,13 @@ class CatalogoFalso implements D\Puerto\CatalogoRepositorio {
 $cat = new CatalogoFalso();
 $reg = D\Plantilla\RegistroPlantillas::predeterminado();
 $r = $reg->obtener('DESCUENTOS')->analizar(array(
-    array('fila' => 2, 'codigo_material' => ' 100245 ', 'descuento' => '10%'),
-    array('fila' => 3, 'codigo_material' => 'abc1', 'descuento' => '12,5'),
-    array('fila' => 4, 'codigo_material' => '100245', 'descuento' => 5),
-    array('fila' => 5, 'codigo_material' => 'NOEXISTE', 'descuento' => 150),
-    array('fila' => 6, 'codigo_material' => 'ANU', 'descuento' => 0.5),
-    array('fila' => 7, 'codigo_material' => '', 'descuento' => ''),
-), $cat, null, 3000);
+    array('oficina_ventas' => '1001', 'fila' => 2, 'codigo_material' => ' 100245 ', 'descuento' => '10%'),
+    array('oficina_ventas' => '1001', 'fila' => 3, 'codigo_material' => 'abc1', 'descuento' => '12,5'),
+    array('oficina_ventas' => '1001', 'fila' => 4, 'codigo_material' => '100245', 'descuento' => 5),
+    array('oficina_ventas' => '1001', 'fila' => 5, 'codigo_material' => 'NOEXISTE', 'descuento' => 150),
+    array('oficina_ventas' => '1001', 'fila' => 6, 'codigo_material' => 'ANU', 'descuento' => 0.5),
+    array('oficina_ventas' => '', 'fila' => 7, 'codigo_material' => '', 'descuento' => ''),
+), $cat, null, 3000, '2000');
 ok(count($r['filas']) === 5, 'ignora filas vacias');
 ok($r['filas'][0]['codigo_material'] === '000000000000100245' && $r['filas'][0]['descuento'] == 10 && $r['filas'][0]['descripcion'] === 'ACETAMINOFEN 500MG', 'resuelve ceros a la izquierda, "10%" y descripcion');
 ok($r['filas'][1]['descuento'] == 12.5 && $r['filas'][1]['codigo_material'] === 'ABC1', 'coma decimal y mayusculas');
@@ -145,17 +146,34 @@ ok(isset($porFila[6]) && strpos($porFila[6][0], 'anulado') !== false, 'material 
 ok(count($r['advertencias']) === 1 && $r['advertencias'][0]['fila'] === 6, 'advierte descuento < 1%');
 
 $r = $reg->obtener('BONIFICADOS')->analizar(array(
-    array('fila' => 2, 'codigo_regular' => '100245', 'cantidad_regular' => '12', 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => '1'),
-    array('fila' => 3, 'codigo_regular' => '100245', 'cantidad_regular' => '1.5', 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => '0'),
-    array('fila' => 4, 'codigo_regular' => 'ABC1', 'cantidad_regular' => 2, 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => 5),
-), $cat, null, 3000);
+    array('oficina_ventas' => '1001', 'fila' => 2, 'codigo_regular' => '100245', 'cantidad_regular' => '12', 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => '1'),
+    array('oficina_ventas' => '1001', 'fila' => 3, 'codigo_regular' => '100245', 'cantidad_regular' => '1.5', 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => '0'),
+    array('oficina_ventas' => '1001', 'fila' => 4, 'codigo_regular' => 'ABC1', 'cantidad_regular' => 2, 'codigo_bonificado' => 'ABC1', 'cantidad_bonificada' => 5),
+), $cat, null, 3000, '2000');
 $porFila = array(); foreach ($r['errores'] as $e) { $porFila[$e['fila']][] = $e['campo']; }
 ok(!isset($porFila[2]), 'fila valida de bonificados');
 ok(isset($porFila[3]) && in_array('cantidad_regular', $porFila[3]) && in_array('cantidad_bonificada', $porFila[3]) && in_array('codigo_regular', $porFila[3]), 'cantidades no enteras/cero y combinacion repetida');
 ok(count($r['advertencias']) === 1, 'advierte bonificado > regular');
 ok($r['filas'][0]['descripcion_bonificado'] === 'GEL 30G', 'descripcion del bonificado');
-$r = $reg->obtener('DESCUENTOS')->analizar(array(), $cat, null, 3000);
+$r = $reg->obtener('DESCUENTOS')->analizar(array(), $cat, null, 3000, '2000');
 ok(count($r['errores']) === 1 && $r['errores'][0]['fila'] === 0, 'archivo vacio');
+
+// Oficina de ventas
+$r = $reg->obtener('DESCUENTOS')->analizar(array(
+    array('fila' => 2, 'oficina_ventas' => '1001', 'codigo_material' => '100245', 'descuento' => 10),
+    array('fila' => 3, 'oficina_ventas' => '101', 'codigo_material' => '100245', 'descuento' => 10),
+    array('fila' => 4, 'oficina_ventas' => '9999', 'codigo_material' => 'ABC1', 'descuento' => 10),
+    array('fila' => 5, 'oficina_ventas' => '', 'codigo_material' => 'ABC1', 'descuento' => 10),
+    array('fila' => 6, 'oficina_ventas' => '1001', 'codigo_material' => '100245', 'descuento' => 7),
+), $cat, null, 3000, '2000');
+$porFila = array(); foreach ($r['errores'] as $e) { $porFila[$e['fila']][] = $e['mensaje']; }
+ok(!isset($porFila[2]) && !isset($porFila[3]), 'el mismo material en oficinas distintas es valido (y "101" se completa a 0101)');
+ok($r['filas'][1]['oficina_ventas'] === '0101' && $r['filas'][1]['oficina'] === 'MEDELLIN', 'oficina con ceros restituidos y descripcion');
+ok(isset($porFila[4]) && strpos($porFila[4][0], 'no existe') !== false, 'oficina inexistente');
+ok(isset($porFila[5]) && strpos($porFila[5][0], 'obligatoria') !== false, 'oficina obligatoria');
+ok(isset($porFila[6]) && strpos($porFila[6][0], 'repetido') !== false, 'material repetido en la misma oficina');
+$r = $reg->obtener('DESCUENTOS')->analizar(array(array('fila' => 2, 'oficina_ventas' => '1001', 'codigo_material' => '100245', 'descuento' => 10)), $cat, null, 3000, '1000');
+ok(count($r['errores']) === 1 && strpos($r['errores'][0]['mensaje'], 'no existe') !== false, 'una oficina de otra organizacion no es valida');
 
 echo "== Validador\n";
 $v = new D\Validacion\Validador();
