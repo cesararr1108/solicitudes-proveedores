@@ -173,7 +173,8 @@
     const drawer = SP.drawer.abrir({
       titulo: 'Nueva solicitud',
       subtitulo: 'Dirigida al equipo de mercadeo',
-      puedeCerrar: function () { return f.enviando ? false : (!f.sucio || window.confirm('¿Descartar la solicitud que esta creando?')); }
+      puedeCerrar: function () { return f.enviando ? false : (!f.sucio || window.confirm('¿Descartar la solicitud que esta creando?')); },
+      alCerrar: function () { if (f.cargador) { f.cargador.desconectar(); } }
     });
     f.drawer = drawer;
     pasoTipo(f);
@@ -234,10 +235,10 @@
         seccionEvento(cat) +
         (t.REQUIERE_EXCEL ? seccionExcel(plantilla, cat) : '') +
         '<div class="sp-field" data-campo-adjuntos><span class="sp-label ' + (adjuntoObligatorio ? 'sp-req' : '') + '">' + (t.REQUIERE_EXCEL ? 'Soportes adicionales (opcional)' : 'Adjuntos') +
-          ' <span class="sp-muted">· puede adjuntar varios archivos (hasta ' + cat.adjuntos.max_por_envio + ')</span></span>' +
+          ' <span class="sp-muted">· hasta ' + cat.adjuntos.max_por_solicitud + ' archivos</span> <span class="sp-contador" data-cuenta-adjuntos></span></span>' +
           '<input type="hidden" name="adjuntos">' +
           '<label class="sp-drop" data-drop-adjuntos tabindex="0">' + SP.icono('upload') +
-            '<div class="sp-drop__title">Arrastre archivos, haga clic o pegue una imagen (Ctrl+V)</div>' +
+            '<div class="sp-drop__title">Arrastre varios archivos, haga clic o pegue imagenes (Ctrl+V, una por una)</div>' +
             '<div class="sp-drop__hint">' + SP.esc(extAdjuntos.join(', ')) + ' · max. ' + cat.adjuntos.max_mb + ' MB c/u</div>' +
             '<input type="file" multiple data-input-adjuntos accept="' + extAdjuntos.map(function (e) { return '.' + e; }).join(',') + '"></label>' +
           '<div class="sp-files" data-lista-adjuntos></div></div>' +
@@ -248,11 +249,17 @@
     const $pie = f.drawer.$el.find('.sp-drawer__foot');
 
     // Adjuntos
+    if (f.cargador) { f.cargador.desconectar(); }
     f.cargador = new SP.Cargador({
-      extensiones: extAdjuntos, maxMb: cat.adjuntos.max_mb, maxArchivos: cat.adjuntos.max_por_envio,
-      alCambiar: function () { $b.find('[data-lista-adjuntos]').html(f.cargador.html()); f.sucio = true; }
+      extensiones: extAdjuntos, maxMb: cat.adjuntos.max_mb, maxArchivos: cat.adjuntos.max_por_solicitud,
+      alCambiar: function () {
+        $b.find('[data-lista-adjuntos]').html(f.cargador.html());
+        $b.find('[data-cuenta-adjuntos]').text(f.cargador.archivos.length + ' de ' + cat.adjuntos.max_por_solicitud);
+        f.sucio = true;
+      }
     });
-    f.cargador.conectar($b.find('[data-drop-adjuntos]'), $b.find('[data-input-adjuntos]'), f.drawer.$el);
+    // Ctrl+V funciona en cualquier parte de la pantalla mientras este abierto el formulario
+    f.cargador.conectar($b.find('[data-drop-adjuntos]'), $b.find('[data-input-adjuntos]'), $(document));
     $b.on('click', '[data-lista-adjuntos] [data-quitar]', function (e) { e.preventDefault(); f.cargador.quitar($(this).data('quitar')); });
 
     $b.on('click', '[data-cambiar-tipo]', function () { pasoTipo(f); });

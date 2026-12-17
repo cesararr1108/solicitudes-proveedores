@@ -456,7 +456,7 @@
       }
       if (!o.multiple) { self.archivos = []; }
       if (self.archivos.length >= o.maxArchivos) {
-        SP.toast('Maximo ' + o.maxArchivos + ' archivos', 'error');
+        SP.toast('Solo puede adjuntar hasta ' + o.maxArchivos + ' archivos', 'error');
         return false;
       }
       const item = { id: ++secuencia, file: file, nombre: file.name, extension: ext, tamano_kb: Math.ceil(file.size / 1024) };
@@ -498,7 +498,8 @@
           const sello = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '_' +
             String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0');
           const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-          archivos.push(new File([f], 'pantallazo_' + sello + (archivos.length ? '_' + archivos.length : '') + '.' + ext, { type: f.type }));
+          // Secuencia propia: dos pantallazos pegados en el mismo segundo no repiten nombre
+          archivos.push(new File([f], 'pantallazo_' + sello + '_' + (++secuencia) + '.' + ext, { type: f.type }));
         } else {
           archivos.push(f);
         }
@@ -517,9 +518,16 @@
     if ($input) {
       $input.on('change', function () { self.agregar(this.files); this.value = ''; });
     }
-    ($pegar || $zona).on('paste', function (e) {
+    this.eventoPegar = 'paste.spcarg' + (++secuencia);
+    ($pegar || $zona).on(this.eventoPegar, function (e) {
       if (self.desdePortapapeles(e)) { e.preventDefault(); SP.toast('Imagen pegada como adjunto', 'ok', 2000); }
     });
+    this.$pegar = $pegar || $zona;
+  };
+
+  /** Quita el escucha de Ctrl+V (cuando el pegado se conecto a todo el documento). */
+  Cargador.prototype.desconectar = function () {
+    if (this.$pegar && this.eventoPegar) { this.$pegar.off(this.eventoPegar); }
   };
 
   /**

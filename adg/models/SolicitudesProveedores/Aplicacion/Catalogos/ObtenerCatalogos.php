@@ -43,6 +43,7 @@ class ObtenerCatalogos
                 'ruta_ftp'      => $adj['ruta_ftp'],
                 'max_mb'        => $adj['max_mb'],
                 'max_por_envio' => $adj['max_por_envio'],
+                'max_por_solicitud' => $adj['max_por_solicitud'],
                 'ext_gestion'   => $adj['ext_gestion'],
                 'ext_plantilla' => $adj['ext_plantilla'],
             ),

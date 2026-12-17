@@ -52,7 +52,8 @@ return array(
         // quite "/web" -> 'https://app.pwmultiroma.com/soportes-solicitudes-mercadeo'.
         'url_archivos'    => 'https://app.pwmultiroma.com/web/soportes-solicitudes-mercadeo',
         'max_mb'          => 10,
-        'max_por_envio'   => 10,
+        'max_por_envio'   => 10,   // comentarios / mensajes
+        'max_por_solicitud' => 4,  // archivos adjuntos (o imagenes pegadas) al crear una solicitud
         'ext_gestion'     => array('pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'zip', 'msg'),
         'ext_plantilla'   => array('xlsx', 'xls'),
     ),

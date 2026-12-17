@@ -291,6 +291,10 @@ $res = $cr->ejecutar($prov, array_merge($base, array('fecha_inicio' => $manana, 
 ok($res['id'] === 99 && $repoCrear->s->fechaInicio() === $manana && $repoCrear->s->fechaFin() === $manana, 'crea con fecha inicial y final');
 ok(lanza(function () use ($cr, $provSin, $base, $hoy) { $cr->ejecutar($provSin, array_merge($base, array('fecha_inicio' => $hoy, 'fecha_fin' => $hoy))); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'proveedor sin organizacion no puede crear');
 
+$cinco = array(); for ($i = 1; $i <= 5; $i++) { $cinco[] = array('nombre' => "a$i.pdf", 'ruta' => "web/soportes-solicitudes-mercadeo/sp_$i.pdf", 'tamano_kb' => 1); }
+ok(count((new D\ReglasAdjunto($config['adjuntos']))->normalizar(array_slice($cinco, 0, 4), array('pdf'), $config['adjuntos']['max_por_solicitud'])) === 4, 'una solicitud nueva admite hasta 4 adjuntos');
+ok(lanza(function () use ($config, $cinco) { (new D\ReglasAdjunto($config['adjuntos']))->normalizar($cinco, array('pdf'), $config['adjuntos']['max_por_solicitud']); }, 'Exception'), 'el quinto adjunto se rechaza');
+
 echo "== Filtros SQL (reporte)\n";
 $params = array();
 $w = \SolicitudesProveedores\Infraestructura\Persistencia\SqlComun::condiciones(

@@ -19,7 +19,7 @@
   };
 
   function normalizar(txt) {
-    return String(txt || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
   function asegurarLibreria() {

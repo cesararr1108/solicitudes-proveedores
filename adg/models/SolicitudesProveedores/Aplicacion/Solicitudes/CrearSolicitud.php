@@ -91,7 +91,11 @@ class CrearSolicitud
         $extTipo = trim($tipo['EXTENSIONES']) === '' ? $this->config['adjuntos']['ext_gestion'] : explode(',', $tipo['EXTENSIONES']);
 
         // Adjuntos libres
-        $adjuntos = $this->reglasAdjunto->normalizar(Entrada::lista($entrada, 'adjuntos'), $plantilla->requiereExcel() ? $this->config['adjuntos']['ext_gestion'] : $extTipo);
+        $adjuntos = $this->reglasAdjunto->normalizar(
+            Entrada::lista($entrada, 'adjuntos'),
+            $plantilla->requiereExcel() ? $this->config['adjuntos']['ext_gestion'] : $extTipo,
+            $this->config['adjuntos']['max_por_solicitud']
+        );
 
         // Plantilla Excel
         $filas = array();
