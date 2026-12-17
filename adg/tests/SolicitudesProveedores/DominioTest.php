@@ -192,6 +192,8 @@ class SolRepoFalso implements D\Puerto\SolicitudRepositorio {
     public function actualizarAsignacion(D\Solicitud $s) { $this->log[] = 'asignacion:' . $s->asignadoA(); }
     public function actualizarEstado(D\Solicitud $s) { $this->log[] = 'estado:' . $s->estado(); }
     public function guardarRespuesta($id, $texto) { $this->respuesta = $texto; }
+    public $contenido = null;
+    public function actualizarContenido(D\Solicitud $s) { $this->contenido = array($s->asunto(), $s->observacion(), $s->fechaInicio(), $s->fechaFin()); $this->log[] = 'contenido'; }
     public function buscar(array $f, array $a, $u) { return array('filas' => array(), 'total' => 0); }
     public function contarPorEstado(array $f, array $a, $u) { return array(); }
 }
@@ -199,15 +201,20 @@ class SegRepoFalso implements D\Puerto\SeguimientoRepositorio {
     public $comentarios = array(); public $eventos = array();
     public function agregarComentario($sol, $usr, $texto, $interno, $tipo = 'CHAT') { $this->comentarios[] = array($tipo, $texto, $interno); return count($this->comentarios); }
     public function listarComentarios($sol, $i) { return array(); }
-    public function agregarAdjunto($sol, $com, array $a, $usr, $plantilla) { return 1; }
-    public function listarAdjuntos($sol, $i) { return array(); }
-    public function registrarEvento($sol, $usr, $evento, array $d = array()) { $this->eventos[] = $evento; }
+    public function agregarAdjunto($sol, $com, array $a, $usr, $plantilla) { $this->nuevos[] = array($a['nombre'], $plantilla); return 1; }
+    public $adjuntos = array(); public $retirados = array(); public $plantillaRetirada = false; public $nuevos = array(); public $detalleEventos = array();
+    public function listarAdjuntos($sol, $i) { return $this->adjuntos; }
+    public function retirarAdjuntos($sol, array $ids) { $this->retirados = $ids; }
+    public function retirarPlantilla($sol) { $this->plantillaRetirada = true; }
+    public function registrarEvento($sol, $usr, $evento, array $d = array()) { $this->eventos[] = $evento; $this->detalleEventos[] = isset($d['detalle']) ? $d['detalle'] : null; }
     public function listarHistorial($sol, $i) { return array(); }
     public function ultimaLectura($sol, $usr) { return null; }
     public function marcarLectura($sol, $usr) {}
 }
 class DetalleFalso implements D\Puerto\DetalleRepositorio {
-    public function guardarDescuentos($id, array $f) {}
+    public $eliminado = false; public $guardado = array();
+    public function eliminar($id) { $this->eliminado = true; }
+    public function guardarDescuentos($id, array $f) { $this->guardado = $f; }
     public function obtenerDescuentos($id) { return array(); }
     public function guardarBonificados($id, array $f) {}
     public function obtenerBonificados($id) { return array(); }
@@ -243,18 +250,6 @@ $r = $mk('EN_CURSO', 11); $seg = new SegRepoFalso();
 $u = new CambiarEstadoSolicitud($r, $seg, $pol, new TxFalsa(), new NotiFalsa(), $lim['mercadeo']);
 $u->ejecutar($aux, array('id' => 1, 'estado' => 'FINALIZADO', 'comentario' => 'Descuentos aplicados en SAP'));
 ok($r->respuesta === 'Descuentos aplicados en SAP' && $seg->comentarios[0][0] === 'RESPUESTA', 'finalizar: la respuesta queda en la solicitud (detalle) y como RESPUESTA en la conversacion');
-
-// Reenviar
-$r = $mk('DEVUELTO', 11); $seg = new SegRepoFalso();
-$re = new ReenviarSolicitud($r, $seg, new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
-$re->ejecutar($prov, array('id' => 1, 'comentario' => 'Ya corregi el Excel'));
-ok($r->s->estado() === 'PENDIENTE' && $r->s->asignadoA() === 11 && $r->log === array('estado:PENDIENTE'), 'reenviar: vuelve a PENDIENTE y conserva responsable');
-ok($seg->eventos === array('REENVIADA') && $seg->comentarios[0][0] === 'CHAT', 'reenviar: queda en el historial y el mensaje es chat');
-ok(lanza(function () use ($re, $prov) { $re->ejecutar($prov, array('id' => 1, 'comentario' => 'otra vez')); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'no se reenvia dos veces');
-$r = $mk('DEVUELTO', 11);
-$re = new ReenviarSolicitud($r, $seg, new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
-ok(lanza(function () use ($re, $prov) { $re->ejecutar($prov, array('id' => 1, 'comentario' => str_repeat('x', 1501))); }, $VEx), 'mensaje del proveedor: maximo 1500');
-ok(lanza(function () use ($re, $provO) { $re->ejecutar($provO, array('id' => 1, 'comentario' => 'hola mundo')); }, 'SolicitudesProveedores\Dominio\Excepcion\NoEncontradoException'), 'proveedor de otra organizacion no la ve');
 
 // Comentarios: limite segun quien escribe
 $r = $mk('EN_CURSO', 11); $seg = new SegRepoFalso();
@@ -294,6 +289,74 @@ ok(lanza(function () use ($cr, $provSin, $base, $hoy) { $cr->ejecutar($provSin, 
 $cinco = array(); for ($i = 1; $i <= 5; $i++) { $cinco[] = array('nombre' => "a$i.pdf", 'ruta' => "web/soportes-solicitudes-mercadeo/sp_$i.pdf", 'tamano_kb' => 1); }
 ok(count((new D\ReglasAdjunto($config['adjuntos']))->normalizar(array_slice($cinco, 0, 4), array('pdf'), $config['adjuntos']['max_por_solicitud'])) === 4, 'una solicitud nueva admite hasta 4 adjuntos');
 ok(lanza(function () use ($config, $cinco) { (new D\ReglasAdjunto($config['adjuntos']))->normalizar($cinco, array('pdf'), $config['adjuntos']['max_por_solicitud']); }, 'Exception'), 'el quinto adjunto se rechaza');
+
+
+echo "== Casos de uso: corregir y reenviar\n";
+class TiposDescuentos extends TiposFalso {
+    public function obtener($id) { $t = parent::obtener($id); $t['PLANTILLA'] = 'DESCUENTOS'; return $t; }
+}
+$mkRe = function ($estado, $filaExtra = array(), $tiposRepo = null, &$seg = null, &$det = null) use ($fila, $pol, $config, $cat, $plant, $tipos) {
+    $r = new SolRepoFalso();
+    $r->s = D\Solicitud::desdeFila(array_merge($fila, array('ESTADO' => $estado, 'ASIGNADO_A' => 11, 'OBSERVACION' => 'Observacion previa larga',
+        'FECHA_INICIO' => date('Y-m-d', strtotime('+2 day')), 'FECHA_FIN' => date('Y-m-d', strtotime('+9 day'))), $filaExtra));
+    $seg = new SegRepoFalso(); $det = new DetalleFalso(); $t = $tiposRepo ?: $tipos;
+    $uc = new ReenviarSolicitud($r, $seg, $t, $det, $plant, new SolicitudesProveedores\Aplicacion\Solicitudes\AnalizarDetalle($t, $cat, $plant, $pol, $config),
+        new D\ReglasAdjunto($config['adjuntos']), $pol, new TxFalsa(), new NotiFalsa(), $config);
+    return array($r, $uc);
+};
+$in = $mk2 = array('id' => 1, 'comentario' => 'Ya corregi lo solicitado', 'asunto' => 'Asunto corregido', 'observacion' => 'Descripcion corregida con mas detalle',
+    'fecha_inicio' => date('Y-m-d', strtotime('+3 day')), 'fecha_fin' => date('Y-m-d', strtotime('+10 day')));
+
+// Corregir descripcion y fechas
+list($r, $re) = $mkRe('DEVUELTO', array(), null, $seg, $det);
+$re->ejecutar($prov, $in);
+ok($r->s->estado() === 'PENDIENTE' && $r->s->asignadoA() === 11, 'reenviar: vuelve a PENDIENTE y conserva responsable');
+ok($r->contenido === array('Asunto corregido', 'Descripcion corregida con mas detalle', $in['fecha_inicio'], $in['fecha_fin']), 'reenviar: guarda asunto, descripcion y fechas corregidos');
+ok($r->log === array('contenido', 'estado:PENDIENTE'), 'reenviar: actualiza contenido y estado: ' . implode(',', $r->log));
+ok($seg->eventos === array('REENVIADA') && $seg->comentarios[0][0] === 'CHAT', 'reenviar: queda en el historial y el mensaje es chat');
+ok(strpos($seg->detalleEventos[0], 'descripcion') !== false && strpos($seg->detalleEventos[0], 'fechas') !== false, 'el historial dice que se corrigio: ' . $seg->detalleEventos[0]);
+ok(!$det->eliminado, 'sin Excel nuevo no se toca el detalle');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, $in); }, 'SolicitudesProveedores\Dominio\Excepcion\AccesoDenegadoException'), 'no se reenvia dos veces');
+
+// Validaciones
+list($r, $re) = $mkRe('DEVUELTO');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, array_merge($in, array('comentario' => str_repeat('x', 1501)))); }, $VEx), 'mensaje del proveedor: maximo 1500');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, array_merge($in, array('observacion' => str_repeat('x', 1501)))); }, $VEx), 'descripcion corregida: maximo 1500');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, array_merge($in, array('asunto' => ''))); }, $VEx), 'el asunto sigue siendo obligatorio');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, array_merge($in, array('fecha_fin' => date('Y-m-d', strtotime('+1 day'))))); }, $VEx), 'la fecha final no puede ser anterior a la inicial');
+ok(lanza(function () use ($re, $prov, $in, $ayer) { $re->ejecutar($prov, array_merge($in, array('fecha_inicio' => $ayer))); }, $VEx), 'no se puede poner una fecha inicial pasada nueva');
+ok(lanza(function () use ($re, $provO, $in) { $re->ejecutar($provO, $in); }, 'SolicitudesProveedores\Dominio\Excepcion\NoEncontradoException'), 'proveedor de otra organizacion no la ve');
+// Si la fecha inicial ya paso pero no la cambia, se respeta
+list($r, $re) = $mkRe('DEVUELTO', array('FECHA_INICIO' => $ayer, 'FECHA_FIN' => $hoy));
+$re->ejecutar($prov, array_merge($in, array('fecha_inicio' => $ayer, 'fecha_fin' => $hoy)));
+ok($r->s->estado() === 'PENDIENTE' && $r->contenido[2] === $ayer, 'la fecha inicial que ya habia pasado se conserva si no se cambia');
+
+// Adjuntos: quitar y agregar (maximo 4 en total)
+$adj = function ($n) { return array('ID' => $n, 'COMENTARIO_ID' => null, 'ES_PLANTILLA' => 0); };
+$nuevo = function ($i) { return array('nombre' => "n$i.pdf", 'ruta' => "web/soportes-solicitudes-mercadeo/sp_n$i.pdf", 'tamano_kb' => 1); };
+list($r, $re) = $mkRe('DEVUELTO', array(), null, $seg, $det);
+$seg->adjuntos = array($adj(1), $adj(2), $adj(3), array('ID' => 9, 'COMENTARIO_ID' => 5, 'ES_PLANTILLA' => 0));
+$re->ejecutar($prov, array_merge($in, array('retirar_adjuntos' => json_encode(array(1)), 'adjuntos' => json_encode(array($nuevo(1), $nuevo(2))))));
+ok($seg->retirados === array(1) && count($seg->nuevos) === 2, 'quita un adjunto y agrega dos (3 - 1 + 2 = 4)');
+ok(strpos($seg->detalleEventos[0], 'adjuntos (+2 / -1)') !== false, 'el historial resume los adjuntos: ' . $seg->detalleEventos[0]);
+list($r, $re) = $mkRe('DEVUELTO', array(), null, $seg, $det);
+$seg->adjuntos = array($adj(1), $adj(2), $adj(3));
+ok(lanza(function () use ($re, $prov, $in, $nuevo) { $re->ejecutar($prov, array_merge($in, array('adjuntos' => json_encode(array($nuevo(1), $nuevo(2)))))); }, 'Exception'), 'con 3 adjuntos no se pueden sumar 2 mas (maximo 4)');
+ok(lanza(function () use ($re, $prov, $in) { $re->ejecutar($prov, array_merge($in, array('retirar_adjuntos' => json_encode(array(77))))); }, $VEx), 'no se retira un adjunto que no es de la solicitud');
+ok(lanza(function () use ($re, $prov, $in, $nuevo) { $re->ejecutar($prov, array_merge($in, array('archivo_excel' => json_encode($nuevo(1))))); }, $VEx), 'un tipo sin Excel no recibe archivo Excel');
+
+// Excel de descuentos: se vuelve a montar
+$tipoD = new TiposDescuentos();
+$excel = array('nombre' => 'desc.xlsx', 'ruta' => 'web/soportes-solicitudes-mercadeo/sp_x.xlsx', 'tamano_kb' => 5);
+list($r, $re) = $mkRe('DEVUELTO', array(), $tipoD, $seg, $det);
+$re->ejecutar($prov, array_merge($in, array('archivo_excel' => json_encode($excel),
+    'filas' => json_encode(array(array('fila' => 2, 'oficina_ventas' => '1001', 'codigo_material' => '100245', 'descuento' => 10))))));
+ok($det->eliminado && count($det->guardado) === 1 && $seg->plantillaRetirada, 'monta de nuevo el Excel: borra el detalle anterior y guarda el nuevo');
+ok($seg->nuevos === array(array('desc.xlsx', true)) && strpos($seg->detalleEventos[0], 'archivo Excel (1 registros)') !== false, 'el Excel nuevo queda como adjunto de plantilla');
+list($r, $re) = $mkRe('DEVUELTO', array(), $tipoD, $seg, $det);
+ok(lanza(function () use ($re, $prov, $in, $excel) { $re->ejecutar($prov, array_merge($in, array('archivo_excel' => json_encode($excel),
+    'filas' => json_encode(array(array('fila' => 2, 'oficina_ventas' => '1001', 'codigo_material' => 'NOEXISTE', 'descuento' => 10)))))); }, $VEx), 'un Excel con errores no se reenvia');
+ok(!$det->eliminado && $r->s->estado() === 'DEVUELTO', 'si el Excel falla, la solicitud queda intacta (devuelta)');
 
 echo "== Filtros SQL (reporte)\n";
 $params = array();

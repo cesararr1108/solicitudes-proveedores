@@ -15,6 +15,12 @@ interface SeguimientoRepositorio
     /** @return int id */
     public function agregarAdjunto($solicitudId, $comentarioId, array $adjunto, $usuarioId, $esPlantilla);
 
+    /** Retira adjuntos iniciales (no del chat ni la plantilla) de la solicitud. */
+    public function retirarAdjuntos($solicitudId, array $ids);
+
+    /** Retira el Excel inicial de la solicitud (se reemplaza por uno nuevo). */
+    public function retirarPlantilla($solicitudId);
+
     public function listarAdjuntos($solicitudId, $incluirInternos);
 
     /**

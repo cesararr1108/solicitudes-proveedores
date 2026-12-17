@@ -55,6 +55,8 @@ class Solicitud
         $s->oficina            = trim($f['OFICINA_VENTAS']);
         $s->asignadoA          = $f['ASIGNADO_A'] === null || $f['ASIGNADO_A'] === '' ? null : (int) $f['ASIGNADO_A'];
         $s->procesoId          = isset($f['PROCESO_ID']) ? (int) $f['PROCESO_ID'] : 0;
+        $s->fechaInicio        = empty($f['FECHA_INICIO']) ? null : substr($f['FECHA_INICIO'], 0, 10);
+        $s->fechaFin           = empty($f['FECHA_FIN']) ? null : substr($f['FECHA_FIN'], 0, 10);
         return $s;
     }
 
@@ -66,6 +68,18 @@ class Solicitud
         $anterior        = $this->asignadoA;
         $this->asignadoA = (int) $usuarioId;
         return $anterior;
+    }
+
+    /** El proveedor corrige su solicitud devuelta: asunto, descripcion y vigencia. */
+    public function corregir($asunto, $observacion, $fechaInicio, $fechaFin)
+    {
+        if (!$this->estaDevuelta()) {
+            throw new ValidacionException('Solo se puede modificar una solicitud devuelta');
+        }
+        $this->asunto      = $asunto;
+        $this->observacion = $observacion;
+        $this->fechaInicio = $fechaInicio;
+        $this->fechaFin    = $fechaFin;
     }
 
     public function cambiarEstado($nuevo)

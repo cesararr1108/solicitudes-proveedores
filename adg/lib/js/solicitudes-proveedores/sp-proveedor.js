@@ -180,6 +180,27 @@
     pasoTipo(f);
   }
 
+  /**
+   * Corregir y reenviar: el proveedor modifica una solicitud devuelta (asunto, descripcion, fechas,
+   * adjuntos y, en descuentos/bonificados, vuelve a montar el Excel) y la reenvia a mercadeo.
+   * La llama el detalle (sp-detalle.js) desde el boton "Reenviar a mercadeo".
+   */
+  SP.corregirSolicitud = function (d, alTerminar) {
+    const s = d.solicitud;
+    const tipo = st.cat.tipos.filter(function (t) { return +t.ID === +s.TIPO_ID; })[0] || {
+      ID: s.TIPO_ID, NOMBRE: s.TIPO, PLANTILLA: d.plantilla.codigo, REQUIERE_EXCEL: d.plantilla.columnas.length > 0,
+      REQUIERE_ADJUNTO: 0, EXTENSIONES: st.cat.adjuntos.ext_gestion
+    };
+    const f = { tipo: tipo, excel: null, analisis: null, enviando: false, sucio: false, edicion: { d: d, alTerminar: alTerminar } };
+    f.drawer = SP.drawer.abrir({
+      titulo: 'Corregir y reenviar solicitud #' + s.ID,
+      subtitulo: 'Modifique lo necesario y reenviela a mercadeo',
+      puedeCerrar: function () { return f.enviando ? false : (!f.sucio || window.confirm('¿Descartar los cambios?')); },
+      alCerrar: function () { if (f.cargador) { f.cargador.desconectar(); } }
+    });
+    pasoFormulario(f);
+  };
+
   function pasos(actual) {
     return '<div class="sp-steps"><span class="sp-step-dot ' + (actual >= 1 ? 'is-active' : '') + '">1</span><span>' + (actual === 1 ? '<b>Tipo</b>' : 'Tipo') + '</span>' +
       '<span class="sp-steps__sep"></span><span class="sp-step-dot ' + (actual >= 2 ? 'is-active' : '') + '">2</span><span>' + (actual === 2 ? '<b>Informacion</b>' : 'Informacion') + '</span></div>';
@@ -214,10 +235,14 @@
     const extAdjuntos = t.REQUIERE_EXCEL ? cat.adjuntos.ext_gestion : t.EXTENSIONES;
     const adjuntoObligatorio = !t.REQUIERE_EXCEL && +t.REQUIERE_ADJUNTO === 1;
 
-    const $b = f.drawer.cuerpo(pasos(2) +
+    const ed = f.edicion ? f.edicion.d : null;
+    const dev = ed ? ultimaDevolucion(ed) : null;
+    const $b = f.drawer.cuerpo((ed ? '' : pasos(2)) +
+      (dev ? '<div class="sp-banner sp-banner--dev">' + SP.icono('alert') + '<div style="flex:1;min-width:0"><b>Motivo de la devolucion · ' + SP.esc(dev.USUARIO) + '</b>' +
+        '<div class="sp-banner__text">' + SP.esc(dev.COMENTARIO) + '</div></div></div>' : '') +
       '<div class="sp-alert sp-alert--info" style="justify-content:space-between;align-items:center">' +
         '<span class="sp-flex">' + SP.icono(ICONO_PLANTILLA[t.PLANTILLA] || 'file') + '<b>' + SP.esc(t.NOMBRE) + '</b></span>' +
-        '<button type="button" class="sp-btn sp-btn--ghost sp-btn--sm" data-cambiar-tipo>Cambiar tipo</button></div>' +
+        (ed ? '' : '<button type="button" class="sp-btn sp-btn--ghost sp-btn--sm" data-cambiar-tipo>Cambiar tipo</button>') + '</div>' +
       '<form data-form novalidate>' +
         '<div class="sp-field"><label for="sp-asunto" class="sp-req">Asunto</label>' +
           '<input id="sp-asunto" name="asunto" class="sp-input" maxlength="150" autocomplete="off" placeholder="Resumen corto de lo que solicita"></div>' +
@@ -226,38 +251,54 @@
           '<div class="sp-between"><span class="sp-field__help">Minimo 10 caracteres.</span><span class="sp-contador" data-contador>0 / ' + SP.limites.solicitud + '</span></div></div>' +
         '<div class="sp-grid-fechas">' +
           '<div class="sp-field"><label for="sp-fini" class="sp-req">Fecha inicial</label>' +
-            '<input id="sp-fini" type="date" name="fecha_inicio" class="sp-input" min="' + SP.fmt.hoy() + '">' +
+            '<input id="sp-fini" type="date" name="fecha_inicio" class="sp-input" ' + (ed ? '' : 'min="' + SP.fmt.hoy() + '"') + '>' +
             '<div class="sp-field__help">Desde cuando necesita que mercadeo empiece la tarea y que aplique.</div></div>' +
           '<div class="sp-field"><label for="sp-ffin" class="sp-req">Fecha final</label>' +
-            '<input id="sp-ffin" type="date" name="fecha_fin" class="sp-input" min="' + SP.fmt.hoy() + '">' +
+            '<input id="sp-ffin" type="date" name="fecha_fin" class="sp-input" ' + (ed ? '' : 'min="' + SP.fmt.hoy() + '"') + '>' +
             '<div class="sp-field__help">Hasta cuando aplica el descuento, bonificado o solicitud.</div></div>' +
         '</div>' +
-        seccionEvento(cat) +
-        (t.REQUIERE_EXCEL ? seccionExcel(plantilla, cat) : '') +
+        (ed ? '' : seccionEvento(cat)) +
+        (t.REQUIERE_EXCEL ? seccionExcel(plantilla, cat, ed) : '') +
         '<div class="sp-field" data-campo-adjuntos><span class="sp-label ' + (adjuntoObligatorio ? 'sp-req' : '') + '">' + (t.REQUIERE_EXCEL ? 'Soportes adicionales (opcional)' : 'Adjuntos') +
           ' <span class="sp-muted">· hasta ' + cat.adjuntos.max_por_solicitud + ' archivos</span> <span class="sp-contador" data-cuenta-adjuntos></span></span>' +
           '<input type="hidden" name="adjuntos">' +
+          (ed ? '<div class="sp-files" data-lista-existentes></div>' : '') +
           '<label class="sp-drop" data-drop-adjuntos tabindex="0">' + SP.icono('upload') +
             '<div class="sp-drop__title">Arrastre varios archivos, haga clic o pegue imagenes (Ctrl+V, una por una)</div>' +
             '<div class="sp-drop__hint">' + SP.esc(extAdjuntos.join(', ')) + ' · max. ' + cat.adjuntos.max_mb + ' MB c/u</div>' +
             '<input type="file" multiple data-input-adjuntos accept="' + extAdjuntos.map(function (e) { return '.' + e; }).join(',') + '"></label>' +
           '<div class="sp-files" data-lista-adjuntos></div></div>' +
+        (ed ? '<div class="sp-field"><label for="sp-msg" class="sp-req">Mensaje para mercadeo</label>' +
+          '<textarea id="sp-msg" name="comentario" class="sp-textarea" rows="3" maxlength="' + SP.limites.solicitud + '" placeholder="Ej.: Ya corregi el Excel con el codigo faltante."></textarea>' +
+          '<div class="sp-between"><span class="sp-field__help">Cuente que corrigio o respondio.</span><span class="sp-contador" data-contador-msg>0 / ' + SP.limites.solicitud + '</span></div></div>' : '') +
       '</form>');
 
     f.drawer.pie('<span class="sp-grow" data-estado-envio></span><button type="button" class="sp-btn sp-btn--ghost" data-cerrar>Cancelar</button>' +
-      '<button type="button" class="sp-btn sp-btn--primary" data-enviar>' + SP.icono('arrow') + 'Enviar solicitud</button>');
+      '<button type="button" class="sp-btn sp-btn--primary" data-enviar>' + SP.icono('arrow') + (ed ? 'Reenviar a mercadeo' : 'Enviar solicitud') + '</button>');
     const $pie = f.drawer.$el.find('.sp-drawer__foot');
 
     // Adjuntos
     if (f.cargador) { f.cargador.desconectar(); }
     f.cargador = new SP.Cargador({
       extensiones: extAdjuntos, maxMb: cat.adjuntos.max_mb, maxArchivos: cat.adjuntos.max_por_solicitud,
-      alCambiar: function () {
-        $b.find('[data-lista-adjuntos]').html(f.cargador.html());
-        $b.find('[data-cuenta-adjuntos]').text(f.cargador.archivos.length + ' de ' + cat.adjuntos.max_por_solicitud);
-        f.sucio = true;
-      }
+      alCambiar: function () { f.sucio = true; pintarAdjuntos(); }
     });
+    // Al corregir, los adjuntos que ya tenia cuentan para el maximo; se pueden quitar uno a uno
+    f.retirar = {};
+    f.existentes = ed ? ed.adjuntos.filter(function (a) { return !a.COMENTARIO_ID && +a.ES_PLANTILLA !== 1; }) : [];
+    const pintarAdjuntos = function () {
+      const quedan = f.existentes.filter(function (a) { return !f.retirar[a.ID]; });
+      f.cargador.opciones.maxArchivos = Math.max(0, cat.adjuntos.max_por_solicitud - quedan.length);
+      $b.find('[data-lista-existentes]').html(quedan.map(function (a) { return SP.archivoChip(a, { quitar: a.ID }); }).join(''));
+      $b.find('[data-lista-adjuntos]').html(f.cargador.html());
+      $b.find('[data-cuenta-adjuntos]').text((quedan.length + f.cargador.archivos.length) + ' de ' + cat.adjuntos.max_por_solicitud);
+    };
+    f.pintarAdjuntos = pintarAdjuntos;
+    $b.on('click', '[data-lista-existentes] [data-quitar]', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      f.retirar[$(this).data('quitar')] = true; f.sucio = true; pintarAdjuntos();
+    });
+    pintarAdjuntos();
     // Ctrl+V funciona en cualquier parte de la pantalla mientras este abierto el formulario
     f.cargador.conectar($b.find('[data-drop-adjuntos]'), $b.find('[data-input-adjuntos]'), $(document));
     $b.on('click', '[data-lista-adjuntos] [data-quitar]', function (e) { e.preventDefault(); f.cargador.quitar($(this).data('quitar')); });
@@ -282,8 +323,25 @@
 
     if (t.REQUIERE_EXCEL) { eventosExcel(f, $b, plantilla); }
 
+    if (ed) {
+      // Valores actuales de la solicitud
+      const s = ed.solicitud;
+      f.fechaInicioOriginal = String(s.FECHA_INICIO || '').slice(0, 10);
+      $b.find('[name=asunto]').val(s.ASUNTO);
+      $b.find('[name=observacion]').val(s.OBSERVACION).trigger('input');
+      $b.find('[name=fecha_inicio]').val(f.fechaInicioOriginal);
+      $b.find('[name=fecha_fin]').attr('min', f.fechaInicioOriginal).val(String(s.FECHA_FIN || '').slice(0, 10));
+      SP.contador($b.find('[name=comentario]'), $b.find('[data-contador-msg]'), SP.limites.solicitud);
+      f.sucio = false;
+    }
+
     $pie.on('click', '[data-enviar]', function () { enviar(f, $b, $pie, adjuntoObligatorio); });
-    $b.find('[name=asunto]').trigger('focus');
+    $b.find(ed ? '[name=comentario]' : '[name=asunto]').trigger('focus');
+  }
+
+  function ultimaDevolucion(d) {
+    const lista = d.comentarios.filter(function (c) { return c.TIPO === 'DEVOLUCION'; });
+    return lista.length ? lista[lista.length - 1] : null;
   }
 
   /* ------------------------- Evento comercial ------------------------- */
@@ -309,14 +367,17 @@
 
   /* ---------------------------- Excel -------------------------------- */
 
-  function seccionExcel(plantilla, cat) {
-    return '<div class="sp-field" data-campo-excel><div class="sp-between"><span class="sp-label sp-req">Archivo Excel de ' + SP.esc(plantilla.nombre.toLowerCase()) + '</span>' +
+  function seccionExcel(plantilla, cat, ed) {
+    const actual = ed ? ed.adjuntos.filter(function (a) { return !a.COMENTARIO_ID && +a.ES_PLANTILLA === 1; })[0] : null;
+    return '<div class="sp-field" data-campo-excel><div class="sp-between"><span class="sp-label ' + (ed ? '' : 'sp-req') + '">' + (ed ? 'Volver a montar el Excel de ' : 'Archivo Excel de ') + SP.esc(plantilla.nombre.toLowerCase()) + (ed ? ' <span class="sp-muted">· opcional</span>' : '') + '</span>' +
       '<button type="button" class="sp-btn sp-btn--sm" data-plantilla>' + SP.icono('download') + 'Descargar plantilla</button></div>' +
       '<input type="hidden" name="archivo_excel">' +
+      (ed ? '<div class="sp-alert sp-alert--info" style="align-items:center">' + SP.icono('file') + '<div style="flex:1;min-width:0">Archivo actual: ' +
+        (actual ? SP.archivoChip(actual) : '<b>' + ed.detalle.length + ' registros</b>') + '<br><small>Si no carga uno nuevo, se conserva el actual. Si lo carga, reemplaza al anterior y a todo su detalle.</small></div></div>' : '') +
       '<div class="sp-field__help">Columnas: ' + plantilla.columnas.map(function (c) { return '<b>' + SP.esc(c.titulo) + '</b>'; }).join(', ') +
       '. La descripcion de cada material se toma automaticamente del maestro.</div>' +
       '<label class="sp-drop" data-drop-excel tabindex="0">' + SP.icono('upload') +
-        '<div class="sp-drop__title">Arrastre el archivo Excel o haga clic para seleccionarlo</div>' +
+        '<div class="sp-drop__title">' + (ed ? 'Arrastre el nuevo archivo Excel o haga clic para seleccionarlo' : 'Arrastre el archivo Excel o haga clic para seleccionarlo') + '</div>' +
         '<div class="sp-drop__hint">.xlsx o .xls · maximo ' + cat.max_filas_excel + ' filas</div>' +
         '<input type="file" data-input-excel accept=".xlsx,.xls"></label>' +
       '<div data-resultado-excel></div></div>';
@@ -404,28 +465,32 @@
 
   function enviar(f, $b, $pie, adjuntoObligatorio) {
     const $form = $b.find('[data-form]');
+    const ed = f.edicion ? f.edicion.d : null;
     const datos = {
       asunto: $.trim($form.find('[name=asunto]').val()),
       observacion: $.trim($form.find('[name=observacion]').val()),
       fecha_inicio: $form.find('[name=fecha_inicio]').val() || '',
       fecha_fin: $form.find('[name=fecha_fin]').val() || '',
       asociado_evento: $form.find('[name=asociado_evento]:checked').val() || '',
-      evento_id: $form.find('[name=evento_id]').val() || ''
+      evento_id: $form.find('[name=evento_id]').val() || '',
+      comentario: $.trim($form.find('[name=comentario]').val() || '')
     };
+    const totalAdjuntos = f.existentes.filter(function (a) { return !f.retirar[a.ID]; }).length + f.cargador.archivos.length;
     const errores = {};
     if (datos.asunto.length < 5) { errores.asunto = 'Escriba un asunto de al menos 5 caracteres'; }
     if (datos.observacion.length < 10) { errores.observacion = 'Describa el caso con al menos 10 caracteres'; }
     if (!datos.fecha_inicio) { errores.fecha_inicio = 'Indique la fecha inicial'; }
-    else if (datos.fecha_inicio < SP.fmt.hoy()) { errores.fecha_inicio = 'La fecha inicial no puede ser anterior a hoy'; }
+    else if (datos.fecha_inicio < SP.fmt.hoy() && datos.fecha_inicio !== f.fechaInicioOriginal) { errores.fecha_inicio = 'La fecha inicial no puede ser anterior a hoy'; }
     if (!datos.fecha_fin) { errores.fecha_fin = 'Indique la fecha final'; }
     else if (datos.fecha_inicio && datos.fecha_fin < datos.fecha_inicio) { errores.fecha_fin = 'La fecha final no puede ser anterior a la inicial'; }
-    if (datos.asociado_evento === '') { errores.asociado_evento = 'Indique si la solicitud esta asociada a un evento comercial'; }
-    if (datos.asociado_evento === '1' && !datos.evento_id) { errores.evento_id = 'Seleccione el evento comercial'; }
-    if (f.tipo.REQUIERE_EXCEL && !f.excel) { errores.archivo_excel = 'Cargue el archivo Excel'; }
-    if (adjuntoObligatorio && !f.cargador.archivos.length) { errores.adjuntos = 'Adjunte al menos un archivo'; }
+    if (ed && datos.comentario.length < 5) { errores.comentario = 'Escriba el mensaje para mercadeo (minimo 5 caracteres)'; }
+    if (!ed && datos.asociado_evento === '') { errores.asociado_evento = 'Indique si la solicitud esta asociada a un evento comercial'; }
+    if (!ed && datos.asociado_evento === '1' && !datos.evento_id) { errores.evento_id = 'Seleccione el evento comercial'; }
+    if (!ed && f.tipo.REQUIERE_EXCEL && !f.excel) { errores.archivo_excel = 'Cargue el archivo Excel'; }
+    if (adjuntoObligatorio && !totalAdjuntos) { errores.adjuntos = 'Adjunte al menos un archivo'; }
     SP.mostrarErrores($form, errores);
     if (Object.keys(errores).length) { return; }
-    if (f.tipo.REQUIERE_EXCEL && (!f.analisis || !f.analisis.valido)) {
+    if (f.excel && (!f.analisis || !f.analisis.valido)) {
       SP.toast(f.analisis ? 'El archivo Excel tiene errores. Corrijalo antes de enviar.' : 'Espere a que termine la validacion del Excel', 'error');
       return;
     }
@@ -437,7 +502,7 @@
     SP.boton.cargando($btn, 'Enviando...');
 
     let excelSubido = null;
-    const pasoExcel = f.tipo.REQUIERE_EXCEL
+    const pasoExcel = f.excel
       ? (function () {
         $estado.text('Subiendo archivo Excel...');
         return SP.subirArchivo(f.excel, ruta).then(function (r) {
@@ -451,7 +516,21 @@
         return f.cargador.subir(ruta, function (i, n) { $estado.text('Subiendo adjunto ' + i + ' de ' + n + '...'); });
       })
       .then(function (adjuntos) {
-        $estado.text('Registrando solicitud...');
+        $estado.text(ed ? 'Reenviando solicitud...' : 'Registrando solicitud...');
+        if (ed) {
+          return SP.api('reenviar', {
+            id: ed.solicitud.ID,
+            comentario: datos.comentario,
+            asunto: datos.asunto,
+            observacion: datos.observacion,
+            fecha_inicio: datos.fecha_inicio,
+            fecha_fin: datos.fecha_fin,
+            retirar_adjuntos: JSON.stringify(Object.keys(f.retirar).map(Number)),
+            filas: excelSubido ? JSON.stringify(f.filasLeidas) : '',
+            archivo_excel: excelSubido ? JSON.stringify(excelSubido) : '',
+            adjuntos: JSON.stringify(adjuntos)
+          });
+        }
         return SP.api('crear', {
           tipo_id: f.tipo.ID,
           asunto: datos.asunto,
@@ -469,6 +548,7 @@
         f.enviando = false;
         f.sucio = false;
         f.drawer.cerrar();
+        if (ed) { f.edicion.alTerminar(); return; }
         SP.toast('Solicitud #' + r.id + ' enviada a mercadeo', 'ok');
         st.filtros.estado = 'PENDIENTE';
         st.filtros.novedades = 0;

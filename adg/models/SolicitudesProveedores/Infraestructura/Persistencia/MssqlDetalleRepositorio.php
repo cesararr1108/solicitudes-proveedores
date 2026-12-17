@@ -18,6 +18,13 @@ class MssqlDetalleRepositorio implements DetalleRepositorio
         $this->db = $db;
     }
 
+    public function eliminar($solicitudId)
+    {
+        $p = array('id' => (int) $solicitudId);
+        $this->db->ejecutar('DELETE FROM T_MER_SOLICITUDES_PROV_DESCUENTOS WHERE SOLICITUD_ID = :id', $p);
+        $this->db->ejecutar('DELETE FROM T_MER_SOLICITUDES_PROV_BONIFICADOS WHERE SOLICITUD_ID = :id', $p);
+    }
+
     public function guardarDescuentos($solicitudId, array $filas)
     {
         $db = $this->db;

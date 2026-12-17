@@ -58,6 +58,25 @@ class MssqlSeguimientoRepositorio implements SeguimientoRepositorio
         );
     }
 
+    public function retirarAdjuntos($solicitudId, array $ids)
+    {
+        foreach ($ids as $id) {
+            $this->db->ejecutar(
+                'DELETE FROM T_MER_SOLICITUDES_PROV_ADJUNTOS
+                  WHERE ID = :id AND SOLICITUD_ID = :sol AND COMENTARIO_ID IS NULL AND ES_PLANTILLA = 0',
+                array('id' => (int) $id, 'sol' => (int) $solicitudId)
+            );
+        }
+    }
+
+    public function retirarPlantilla($solicitudId)
+    {
+        $this->db->ejecutar(
+            'DELETE FROM T_MER_SOLICITUDES_PROV_ADJUNTOS WHERE SOLICITUD_ID = :sol AND COMENTARIO_ID IS NULL AND ES_PLANTILLA = 1',
+            array('sol' => (int) $solicitudId)
+        );
+    }
+
     public function listarAdjuntos($solicitudId, $incluirInternos)
     {
         return $this->db->consultar(

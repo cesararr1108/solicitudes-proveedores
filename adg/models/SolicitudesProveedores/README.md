@@ -106,7 +106,7 @@ JS: SP.api('cambiar_estado', {...})  →  enviarPeticion()  →  controllers/sol
 | `asignar` | Gerente asigna a cualquiera; auxiliar solo a sí mismo | gestores |
 | `cambiar_estado` | Pendiente → En curso → Finalizado | asignado o gerente |
 | `comentar` | Comentario + adjuntos (nota interna opcional) | gestores y proveedor |
-| `reenviar` | El proveedor responde a una devolución y la reenvía (DEVUELTO → PENDIENTE) | proveedor |
+| `reenviar` | El proveedor corrige la solicitud devuelta (asunto, descripción, fechas, adjuntos —quitar/agregar, máximo 4— y, en descuentos/bonificados, vuelve a montar el Excel) y la reenvía con un mensaje (DEVUELTO → PENDIENTE) | proveedor |
 | `dashboard` | Indicadores por rango de fechas y filtros | gestores |
 | `reporte` | Reporte de respuestas de mercadeo (paginado, con resumen y exportable) | gestores |
 

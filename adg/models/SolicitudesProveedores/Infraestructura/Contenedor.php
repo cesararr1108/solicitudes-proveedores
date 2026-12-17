@@ -141,8 +141,9 @@ class Contenedor
         });
         $this->registrar('solicitudes.reenviar', function ($c) use ($cfg) {
             return new ReenviarSolicitud(
-                $c->obtener('repo.solicitudes'), $c->obtener('repo.seguimiento'), $c->obtener('reglas_adjunto'),
-                $c->obtener('politica'), $c->obtener('transaccion'), $c->obtener('notificador'), $cfg
+                $c->obtener('repo.solicitudes'), $c->obtener('repo.seguimiento'), $c->obtener('repo.tipos'),
+                $c->obtener('repo.detalle'), $c->obtener('plantillas'), $c->obtener('solicitudes.analizar'),
+                $c->obtener('reglas_adjunto'), $c->obtener('politica'), $c->obtener('transaccion'), $c->obtener('notificador'), $cfg
             );
         });
         $this->registrar('solicitudes.comentar', function ($c) use ($cfg) {

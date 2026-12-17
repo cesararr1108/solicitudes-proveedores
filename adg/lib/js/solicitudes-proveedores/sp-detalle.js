@@ -179,8 +179,8 @@
     if (d.esProveedor) {
       return '<div class="sp-banner sp-banner--dev" role="alert">' + SP.icono('alert') + '<div style="flex:1;min-width:0">' +
         '<b>Mercadeo devolvio su solicitud' + (dev ? ' · ' + SP.esc(dev.USUARIO) : '') + '</b>' + motivo +
-        '<small>Corrijala o responda y reenviela. Mientras tanto el tiempo de gestion de mercadeo esta en pausa.</small></div>' +
-        (d.permisos.reenviar ? '<button type="button" class="sp-btn sp-btn--dev" data-accion="reenviar">' + SP.icono('arrow') + 'Reenviar a mercadeo</button>' : '') + '</div>';
+        '<small>Modifique la solicitud (descripcion, adjuntos o el archivo Excel) y reenviela. Mientras tanto el tiempo de gestion de mercadeo esta en pausa.</small></div>' +
+        (d.permisos.reenviar ? '<button type="button" class="sp-btn sp-btn--dev" data-accion="reenviar">' + SP.icono('arrow') + 'Corregir y reenviar</button>' : '') + '</div>';
     }
     return '<div class="sp-banner sp-banner--dev" role="status">' + SP.icono('clock') + '<div style="flex:1;min-width:0">' +
       '<b>Devuelta al proveedor</b>' + motivo +
@@ -274,19 +274,8 @@
 
   function eventosReenvio(estado, $body) {
     $body.on('click', '[data-accion=reenviar]', function () {
-      const $b = $(this);
-      SP.confirmar({
-        titulo: 'Reenviar solicitud #' + estado.id + ' a mercadeo',
-        mensaje: 'Cuente que corrigio o respondio. Si necesita adjuntar archivos, subalos primero en la pestana Conversacion.',
-        ok: 'Reenviar',
-        campo: { etiqueta: 'Mensaje para mercadeo', requerido: true, minimo: 5, maximo: SP.limites.solicitud, placeholder: 'Ej.: Ya corregi el Excel con el codigo faltante.' }
-      }).then(function (texto) {
-        if (texto === null) { return; }
-        SP.boton.cargando($b, 'Reenviando...');
-        SP.api('reenviar', { id: estado.id, comentario: texto, adjuntos: '[]' }).then(function () {
-          recargar(estado, 'Solicitud reenviada a mercadeo');
-        }, function (err) { SP.boton.restaurar($b); SP.toast(err.message, 'error'); });
-      });
+      // El proveedor corrige la solicitud (descripcion, adjuntos, Excel) y la reenvia
+      SP.corregirSolicitud(estado.datos, function () { recargar(estado, 'Solicitud reenviada a mercadeo'); });
     });
   }
 

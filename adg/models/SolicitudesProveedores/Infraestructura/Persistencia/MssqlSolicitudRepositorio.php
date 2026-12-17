@@ -40,8 +40,9 @@ class MssqlSolicitudRepositorio implements SolicitudRepositorio
     public function obtener($id)
     {
         $f = $this->db->fila(
-            'SELECT S.ID, S.TIPO_ID, S.ASUNTO, S.ESTADO, S.CODIGO_SAP_PROVEEDOR, S.USUARIO_ID,
-                    S.ORGANIZACION_VENTA, S.OFICINA_VENTAS, S.ASIGNADO_A, T.PROCESO_ID
+            'SELECT S.ID, S.TIPO_ID, S.ASUNTO, CAST(S.OBSERVACION AS VARCHAR(MAX)) AS OBSERVACION, S.ESTADO, S.CODIGO_SAP_PROVEEDOR, S.USUARIO_ID,
+                    S.ORGANIZACION_VENTA, S.OFICINA_VENTAS, S.ASIGNADO_A, T.PROCESO_ID,
+                    CONVERT(varchar(10), S.FECHA_INICIO, 120) AS FECHA_INICIO, CONVERT(varchar(10), S.FECHA_FIN, 120) AS FECHA_FIN
                FROM T_MER_SOLICITUDES_PROVEEDORES S
               INNER JOIN T_MER_TIPOS_SOLICITUD_PROV T ON T.ID = S.TIPO_ID
               WHERE S.ID = :id',
@@ -114,6 +115,22 @@ class MssqlSolicitudRepositorio implements SolicitudRepositorio
         $this->db->ejecutar(
             'UPDATE T_MER_SOLICITUDES_PROVEEDORES SET ESTADO = :estado, FECHA_MODIFICACION = GETDATE()' . $extra . ' WHERE ID = :id',
             array('estado' => $s->estado(), 'id' => $s->id())
+        );
+    }
+
+    public function actualizarContenido(Solicitud $s)
+    {
+        $this->db->ejecutar(
+            'UPDATE T_MER_SOLICITUDES_PROVEEDORES
+                SET ASUNTO = :asunto, OBSERVACION = :obs, FECHA_INICIO = :f_ini, FECHA_FIN = :f_fin, FECHA_MODIFICACION = GETDATE()
+              WHERE ID = :id',
+            array(
+                'asunto' => $s->asunto(),
+                'obs'    => $s->observacion(),
+                'f_ini'  => $s->fechaInicio() ? SqlComun::fechaSql($s->fechaInicio()) : null,
+                'f_fin'  => $s->fechaFin() ? SqlComun::fechaSql($s->fechaFin()) : null,
+                'id'     => $s->id(),
+            )
         );
     }
 
